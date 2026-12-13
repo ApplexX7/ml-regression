@@ -1,4 +1,4 @@
-use ft_linear_regression::train;
+use ft_linear_regression::Trainer;
 use std::{env, fs, process};
 
 const DEFAULT_DATASET: &str = "data.csv";
@@ -18,7 +18,11 @@ fn run() -> Result<(), String> {
         .nth(1)
         .unwrap_or_else(|| DEFAULT_DATASET.to_string());
     let (mileages, prices) = read_dataset(&path)?;
-    let model = train(&mileages, &prices, LEARNING_RATE, ITERATIONS).map_err(|e| e.to_string())?;
+    let model = Trainer::new()
+        .learning_rate(LEARNING_RATE)
+        .iterations(ITERATIONS)
+        .fit(&mileages, &prices)
+        .map_err(|e| e.to_string())?;
 
     fs::write(THETA_FILE, format!("{},{}\n", model.theta0, model.theta1))
         .map_err(|e| format!("cannot write {THETA_FILE}: {e}"))?;

@@ -19,49 +19,85 @@ impl Model {
     }
 }
 
-/// Fits a line to the points `(x[i], y[i])`.
-///
-/// `x` is rescaled to [0, 1] during training, because gradient descent
-/// converges very badly on large raw values. The returned model is converted
-/// back, so it works directly on the original units.
-pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Result<Model, Error> {
-    if x.len() != y.len() {
-        return Err(Error::LengthMismatch {
-            x: x.len(),
-            y: y.len(),
-        });
+/// Trains a [`Model`] with gradient descent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Trainer {
+    learning_rate: f64,
+    iterations: usize,
+}
+
+impl Default for Trainer {
+    /// A learning rate of 0.1 and 10,000 iterations.
+    fn default() -> Self {
+        Self {
+            learning_rate: 0.1,
+            iterations: 10_000,
+        }
     }
-    if x.len() < 2 {
-        return Err(Error::NotEnoughData);
-    }
-    if x.iter().chain(y).any(|v| !v.is_finite()) {
-        return Err(Error::NonFiniteInput);
-    }
-    if !learning_rate.is_finite() || learning_rate <= 0.0 {
-        return Err(Error::InvalidLearningRate);
+}
+
+impl Trainer {
+    /// Creates a trainer with the default settings.
+    pub fn new() -> Self {
+        Self::default()
     }
 
-    let min = x.iter().copied().fold(f64::INFINITY, f64::min);
-    let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let range = max - min;
-    if range == 0.0 {
-        return Err(Error::ConstantX);
-    }
-    let scaled: Vec<f64> = x.iter().map(|v| (v - min) / range).collect();
-
-    let mut model = Model::default();
-    for _ in 0..iterations {
-        model = gradient_step(model, &scaled, y, learning_rate);
+    /// Sets the size of each step.
+    pub fn learning_rate(mut self, learning_rate: f64) -> Self {
+        self.learning_rate = learning_rate;
+        self
     }
 
-    // Undo the scaling:
-    // t0 + t1 * (x - min) / range  ==  (t0 - t1 * min / range) + (t1 / range) * x
-    let theta1 = model.theta1 / range;
-    let theta0 = model.theta0 - theta1 * min;
-    if !theta0.is_finite() || !theta1.is_finite() {
-        return Err(Error::Diverged);
+    /// Sets how many steps are made.
+    pub fn iterations(mut self, iterations: usize) -> Self {
+        self.iterations = iterations;
+        self
     }
-    Ok(Model { theta0, theta1 })
+
+    /// Fits a line to the points `(x[i], y[i])`.
+    ///
+    /// `x` is rescaled to [0, 1] during training, because gradient descent
+    /// converges very badly on large raw values. The returned model is
+    /// converted back, so it works directly on the original units.
+    pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
+        if x.len() != y.len() {
+            return Err(Error::LengthMismatch {
+                x: x.len(),
+                y: y.len(),
+            });
+        }
+        if x.len() < 2 {
+            return Err(Error::NotEnoughData);
+        }
+        if x.iter().chain(y).any(|v| !v.is_finite()) {
+            return Err(Error::NonFiniteInput);
+        }
+        if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {
+            return Err(Error::InvalidLearningRate);
+        }
+
+        let min = x.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let range = max - min;
+        if range == 0.0 {
+            return Err(Error::ConstantX);
+        }
+        let scaled: Vec<f64> = x.iter().map(|v| (v - min) / range).collect();
+
+        let mut model = Model::default();
+        for _ in 0..self.iterations {
+            model = gradient_step(model, &scaled, y, self.learning_rate);
+        }
+
+        // Undo the scaling:
+        // t0 + t1 * (x - min) / range  ==  (t0 - t1 * min / range) + (t1 / range) * x
+        let theta1 = model.theta1 / range;
+        let theta0 = model.theta0 - theta1 * min;
+        if !theta0.is_finite() || !theta1.is_finite() {
+            return Err(Error::Diverged);
+        }
+        Ok(Model { theta0, theta1 })
+    }
 }
 
 /// One step of gradient descent over the whole dataset.
@@ -87,6 +123,13 @@ fn gradient_step(model: Model, x: &[f64], y: &[f64], learning_rate: f64) -> Mode
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn train(x: &[f64], y: &[f64], rate: f64, iterations: usize) -> Result<Model, Error> {
+        Trainer::new()
+            .learning_rate(rate)
+            .iterations(iterations)
+            .fit(x, y)
+    }
 
     #[test]
     fn recovers_a_known_line() {
