@@ -70,3 +70,29 @@ fn gradient_step(model: Model, x: &[f64], y: &[f64], learning_rate: f64) -> Mode
         theta1: model.theta1 - tmp_theta1,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovers_a_known_line() {
+        let x = [10_000.0, 50_000.0, 120_000.0, 200_000.0];
+        let y = x.map(|v| 8000.0 - 0.02 * v);
+        let model = train(&x, &y, 0.1, 10_000).unwrap();
+        assert!((model.theta0 - 8000.0).abs() < 1e-3);
+        assert!((model.theta1 + 0.02).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rejects_unusable_data() {
+        assert!(train(&[], &[], 0.1, 10).is_err());
+        assert!(train(&[1.0, 2.0], &[1.0], 0.1, 10).is_err());
+        assert!(train(&[5.0, 5.0], &[1.0, 2.0], 0.1, 10).is_err());
+    }
+
+    #[test]
+    fn reports_divergence() {
+        assert!(train(&[0.0, 1.0], &[0.0, 1.0], 100.0, 10_000).is_err());
+    }
+}
