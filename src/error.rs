@@ -8,6 +8,8 @@ pub enum Error {
     LengthMismatch { x: usize, y: usize },
     /// There are fewer than 2 data points.
     NotEnoughData,
+    /// `x` or `y` contains NaN or an infinite value.
+    NonFiniteInput,
     /// All `x` values are identical, so no line can be fitted.
     ConstantX,
     /// The parameters grew to infinity: the learning rate is too high.
@@ -21,6 +23,7 @@ impl fmt::Display for Error {
                 write!(f, "x and y must have the same length (got {x} and {y})")
             }
             Error::NotEnoughData => write!(f, "at least 2 data points are needed"),
+            Error::NonFiniteInput => write!(f, "x and y must not contain NaN or infinite values"),
             Error::ConstantX => write!(f, "all x values are identical, no line can be fitted"),
             Error::Diverged => write!(f, "training diverged, try a smaller learning rate"),
         }

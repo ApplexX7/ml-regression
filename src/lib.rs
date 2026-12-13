@@ -34,6 +34,9 @@ pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Res
     if x.len() < 2 {
         return Err(Error::NotEnoughData);
     }
+    if x.iter().chain(y).any(|v| !v.is_finite()) {
+        return Err(Error::NonFiniteInput);
+    }
 
     let min = x.iter().copied().fold(f64::INFINITY, f64::min);
     let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -102,6 +105,20 @@ mod tests {
             train(&[5.0, 5.0], &[1.0, 2.0], 0.1, 10),
             Err(Error::ConstantX)
         );
+    }
+
+    #[test]
+    fn rejects_non_finite_input() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(
+                train(&[1.0, bad], &[1.0, 2.0], 0.1, 10),
+                Err(Error::NonFiniteInput)
+            );
+            assert_eq!(
+                train(&[1.0, 2.0], &[1.0, bad], 0.1, 10),
+                Err(Error::NonFiniteInput)
+            );
+        }
     }
 
     #[test]
