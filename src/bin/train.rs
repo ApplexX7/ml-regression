@@ -1,4 +1,4 @@
-use ft_linear_regression::Trainer;
+use simple_linreg::Trainer;
 use std::{env, fs, process};
 
 const DEFAULT_DATASET: &str = "data.csv";

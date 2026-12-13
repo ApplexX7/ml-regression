@@ -1,5 +1,5 @@
 [package]
-name = "ft_linear_regression"
+name = "simple-linreg"
 version = "0.1.0"
 edition = "2024"
 

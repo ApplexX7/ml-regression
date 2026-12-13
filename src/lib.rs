@@ -1,7 +1,7 @@
 //! Simple linear regression (one feature) trained with gradient descent.
 //!
 //! ```
-//! use ft_linear_regression::Trainer;
+//! use simple_linreg::Trainer;
 //!
 //! let x = [1.0, 2.0, 3.0, 4.0];
 //! let y = [3.0, 5.0, 7.0, 9.0]; // y = 1 + 2x
@@ -10,7 +10,7 @@
 //!
 //! assert!((model.estimate(10.0) - 21.0).abs() < 1e-6);
 //! assert!(model.r_squared(&x, &y)? > 0.999);
-//! # Ok::<(), ft_linear_regression::Error>(())
+//! # Ok::<(), simple_linreg::Error>(())
 //! ```
 
 #![warn(missing_docs)]

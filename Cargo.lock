@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "ft_linear_regression"
+name = "simple-linreg"
 version = "0.1.0"

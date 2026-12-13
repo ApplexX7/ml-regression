@@ -1,4 +1,4 @@
-use ft_linear_regression::Model;
+use simple_linreg::Model;
 use std::io::{self, ErrorKind, Write};
 use std::{fs, process};
 
