@@ -17,6 +17,19 @@ impl Model {
     pub fn estimate(&self, x: f64) -> f64 {
         self.theta0 + (self.theta1 * x)
     }
+
+    /// Mean squared error on the given points. 0 is a perfect fit.
+    pub fn mean_squared_error(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
+        check_data(x, y)?;
+        Ok(self.squared_error_sum(x, y) / x.len() as f64)
+    }
+
+    fn squared_error_sum(&self, x: &[f64], y: &[f64]) -> f64 {
+        x.iter()
+            .zip(y)
+            .map(|(&xi, &yi)| (self.estimate(xi) - yi).powi(2))
+            .sum()
+    }
 }
 
 /// Trains a [`Model`] with gradient descent.
@@ -60,18 +73,7 @@ impl Trainer {
     /// converges very badly on large raw values. The returned model is
     /// converted back, so it works directly on the original units.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
-        if x.len() != y.len() {
-            return Err(Error::LengthMismatch {
-                x: x.len(),
-                y: y.len(),
-            });
-        }
-        if x.len() < 2 {
-            return Err(Error::NotEnoughData);
-        }
-        if x.iter().chain(y).any(|v| !v.is_finite()) {
-            return Err(Error::NonFiniteInput);
-        }
+        check_data(x, y)?;
         if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {
             return Err(Error::InvalidLearningRate);
         }
@@ -98,6 +100,23 @@ impl Trainer {
         }
         Ok(Model { theta0, theta1 })
     }
+}
+
+/// The checks shared by training and scoring.
+fn check_data(x: &[f64], y: &[f64]) -> Result<(), Error> {
+    if x.len() != y.len() {
+        return Err(Error::LengthMismatch {
+            x: x.len(),
+            y: y.len(),
+        });
+    }
+    if x.len() < 2 {
+        return Err(Error::NotEnoughData);
+    }
+    if x.iter().chain(y).any(|v| !v.is_finite()) {
+        return Err(Error::NonFiniteInput);
+    }
+    Ok(())
 }
 
 /// One step of gradient descent over the whole dataset.
@@ -182,6 +201,23 @@ mod tests {
         assert_eq!(
             train(&[0.0, 1.0], &[0.0, 1.0], 100.0, 10_000),
             Err(Error::Diverged)
+        );
+    }
+
+    #[test]
+    fn mean_squared_error_averages_squared_errors() {
+        let model = Model {
+            theta0: 0.0,
+            theta1: 1.0,
+        };
+        // Errors are 0, 1 and -2.
+        assert_eq!(
+            model.mean_squared_error(&[1.0, 2.0, 3.0], &[1.0, 1.0, 5.0]),
+            Ok(5.0 / 3.0)
+        );
+        assert_eq!(
+            model.mean_squared_error(&[], &[]),
+            Err(Error::NotEnoughData)
         );
     }
 }
