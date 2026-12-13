@@ -3,5 +3,11 @@ name = "simple-linreg"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+description = "Simple linear regression (one feature) trained with gradient descent, without dependencies"
+repository = "https://github.com/ApplexX7/ft_linear_regression"
+keywords = ["linear-regression", "gradient-descent", "machine-learning", "statistics"]
+categories = ["mathematics", "science"]
+# Only the library is published, not the train and predict programs.
+include = ["/src/*.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
