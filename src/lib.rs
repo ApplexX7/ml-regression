@@ -24,6 +24,20 @@ impl Model {
         Ok(self.squared_error_sum(x, y) / x.len() as f64)
     }
 
+    /// R² score (coefficient of determination) on the given points.
+    ///
+    /// 1 is a perfect fit, 0 is no better than always answering the mean of
+    /// `y`, and a negative score is worse than that.
+    pub fn r_squared(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
+        check_data(x, y)?;
+        if y.iter().all(|&v| v == y[0]) {
+            return Err(Error::ConstantY);
+        }
+        let mean = y.iter().sum::<f64>() / y.len() as f64;
+        let total: f64 = y.iter().map(|v| (v - mean).powi(2)).sum();
+        Ok(1.0 - self.squared_error_sum(x, y) / total)
+    }
+
     fn squared_error_sum(&self, x: &[f64], y: &[f64]) -> f64 {
         x.iter()
             .zip(y)
@@ -219,5 +233,21 @@ mod tests {
             model.mean_squared_error(&[], &[]),
             Err(Error::NotEnoughData)
         );
+    }
+
+    #[test]
+    fn r_squared_compares_with_the_mean() {
+        let (x, y) = ([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]);
+        let perfect = Model {
+            theta0: 0.0,
+            theta1: 1.0,
+        };
+        let mean_only = Model {
+            theta0: 2.0,
+            theta1: 0.0,
+        };
+        assert_eq!(perfect.r_squared(&x, &y), Ok(1.0));
+        assert_eq!(mean_only.r_squared(&x, &y), Ok(0.0));
+        assert_eq!(perfect.r_squared(&x, &[4.0; 3]), Err(Error::ConstantY));
     }
 }
