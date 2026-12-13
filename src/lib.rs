@@ -1,5 +1,9 @@
 //! Simple linear regression (one feature) trained with gradient descent.
 
+mod error;
+
+pub use error::Error;
+
 /// The two parameters of the line `y = theta0 + theta1 * x`.
 /// The default is an untrained model: both are 0.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -20,19 +24,22 @@ impl Model {
 /// `x` is rescaled to [0, 1] during training, because gradient descent
 /// converges very badly on large raw values. The returned model is converted
 /// back, so it works directly on the original units.
-pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Result<Model, String> {
+pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Result<Model, Error> {
     if x.len() != y.len() {
-        return Err("x and y must have the same length".to_string());
+        return Err(Error::LengthMismatch {
+            x: x.len(),
+            y: y.len(),
+        });
     }
     if x.len() < 2 {
-        return Err("at least 2 data points are needed".to_string());
+        return Err(Error::NotEnoughData);
     }
 
     let min = x.iter().copied().fold(f64::INFINITY, f64::min);
     let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let range = max - min;
     if range == 0.0 {
-        return Err("all x values are identical, no line can be fitted".to_string());
+        return Err(Error::ConstantX);
     }
     let scaled: Vec<f64> = x.iter().map(|v| (v - min) / range).collect();
 
@@ -46,7 +53,7 @@ pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Res
     let theta1 = model.theta1 / range;
     let theta0 = model.theta0 - theta1 * min;
     if !theta0.is_finite() || !theta1.is_finite() {
-        return Err("training diverged, try a smaller learning rate".to_string());
+        return Err(Error::Diverged);
     }
     Ok(Model { theta0, theta1 })
 }
@@ -86,13 +93,22 @@ mod tests {
 
     #[test]
     fn rejects_unusable_data() {
-        assert!(train(&[], &[], 0.1, 10).is_err());
-        assert!(train(&[1.0, 2.0], &[1.0], 0.1, 10).is_err());
-        assert!(train(&[5.0, 5.0], &[1.0, 2.0], 0.1, 10).is_err());
+        assert_eq!(train(&[], &[], 0.1, 10), Err(Error::NotEnoughData));
+        assert_eq!(
+            train(&[1.0, 2.0], &[1.0], 0.1, 10),
+            Err(Error::LengthMismatch { x: 2, y: 1 })
+        );
+        assert_eq!(
+            train(&[5.0, 5.0], &[1.0, 2.0], 0.1, 10),
+            Err(Error::ConstantX)
+        );
     }
 
     #[test]
     fn reports_divergence() {
-        assert!(train(&[0.0, 1.0], &[0.0, 1.0], 100.0, 10_000).is_err());
+        assert_eq!(
+            train(&[0.0, 1.0], &[0.0, 1.0], 100.0, 10_000),
+            Err(Error::Diverged)
+        );
     }
 }

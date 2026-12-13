@@ -1,0 +1,30 @@
+use std::fmt;
+
+/// Everything that can go wrong when training or scoring a model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// `x` and `y` do not have the same length.
+    LengthMismatch { x: usize, y: usize },
+    /// There are fewer than 2 data points.
+    NotEnoughData,
+    /// All `x` values are identical, so no line can be fitted.
+    ConstantX,
+    /// The parameters grew to infinity: the learning rate is too high.
+    Diverged,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::LengthMismatch { x, y } => {
+                write!(f, "x and y must have the same length (got {x} and {y})")
+            }
+            Error::NotEnoughData => write!(f, "at least 2 data points are needed"),
+            Error::ConstantX => write!(f, "all x values are identical, no line can be fitted"),
+            Error::Diverged => write!(f, "training diverged, try a smaller learning rate"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

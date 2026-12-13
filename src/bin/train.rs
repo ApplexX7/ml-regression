@@ -18,7 +18,7 @@ fn run() -> Result<(), String> {
         .nth(1)
         .unwrap_or_else(|| DEFAULT_DATASET.to_string());
     let (mileages, prices) = read_dataset(&path)?;
-    let model = train(&mileages, &prices, LEARNING_RATE, ITERATIONS)?;
+    let model = train(&mileages, &prices, LEARNING_RATE, ITERATIONS).map_err(|e| e.to_string())?;
 
     fs::write(THETA_FILE, format!("{},{}\n", model.theta0, model.theta1))
         .map_err(|e| format!("cannot write {THETA_FILE}: {e}"))?;
