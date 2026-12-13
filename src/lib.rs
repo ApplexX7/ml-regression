@@ -14,3 +14,59 @@ impl Model {
         self.theta0 + (self.theta1 * x)
     }
 }
+
+/// Fits a line to the points `(x[i], y[i])`.
+///
+/// `x` is rescaled to [0, 1] during training, because gradient descent
+/// converges very badly on large raw values. The returned model is converted
+/// back, so it works directly on the original units.
+pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Result<Model, String> {
+    if x.len() != y.len() {
+        return Err("x and y must have the same length".to_string());
+    }
+    if x.len() < 2 {
+        return Err("at least 2 data points are needed".to_string());
+    }
+
+    let min = x.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let range = max - min;
+    if range == 0.0 {
+        return Err("all x values are identical, no line can be fitted".to_string());
+    }
+    let scaled: Vec<f64> = x.iter().map(|v| (v - min) / range).collect();
+
+    let mut model = Model::default();
+    for _ in 0..iterations {
+        model = gradient_step(model, &scaled, y, learning_rate);
+    }
+
+    // Undo the scaling:
+    // t0 + t1 * (x - min) / range  ==  (t0 - t1 * min / range) + (t1 / range) * x
+    let theta1 = model.theta1 / range;
+    let theta0 = model.theta0 - theta1 * min;
+    if !theta0.is_finite() || !theta1.is_finite() {
+        return Err("training diverged, try a smaller learning rate".to_string());
+    }
+    Ok(Model { theta0, theta1 })
+}
+
+/// One step of gradient descent over the whole dataset.
+fn gradient_step(model: Model, x: &[f64], y: &[f64], learning_rate: f64) -> Model {
+    let m = x.len() as f64;
+    let mut sum0 = 0.0;
+    let mut sum1 = 0.0;
+    for (&xi, &yi) in x.iter().zip(y) {
+        let error = model.estimate(xi) - yi;
+        sum0 += error;
+        sum1 += error * xi;
+    }
+    let tmp_theta0 = learning_rate * (1.0 / m) * sum0;
+    let tmp_theta1 = learning_rate * (1.0 / m) * sum1;
+
+    // Both sums used the old model, so this updates the thetas simultaneously.
+    Model {
+        theta0: model.theta0 - tmp_theta0,
+        theta1: model.theta1 - tmp_theta1,
+    }
+}
