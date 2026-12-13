@@ -37,6 +37,9 @@ pub fn train(x: &[f64], y: &[f64], learning_rate: f64, iterations: usize) -> Res
     if x.iter().chain(y).any(|v| !v.is_finite()) {
         return Err(Error::NonFiniteInput);
     }
+    if !learning_rate.is_finite() || learning_rate <= 0.0 {
+        return Err(Error::InvalidLearningRate);
+    }
 
     let min = x.iter().copied().fold(f64::INFINITY, f64::min);
     let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -117,6 +120,16 @@ mod tests {
             assert_eq!(
                 train(&[1.0, 2.0], &[1.0, bad], 0.1, 10),
                 Err(Error::NonFiniteInput)
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_learning_rate() {
+        for rate in [0.0, -0.1, f64::NAN, f64::INFINITY] {
+            assert_eq!(
+                train(&[1.0, 2.0], &[1.0, 2.0], rate, 10),
+                Err(Error::InvalidLearningRate)
             );
         }
     }

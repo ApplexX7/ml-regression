@@ -12,6 +12,8 @@ pub enum Error {
     NonFiniteInput,
     /// All `x` values are identical, so no line can be fitted.
     ConstantX,
+    /// The learning rate is not a finite number greater than 0.
+    InvalidLearningRate,
     /// The parameters grew to infinity: the learning rate is too high.
     Diverged,
 }
@@ -25,6 +27,10 @@ impl fmt::Display for Error {
             Error::NotEnoughData => write!(f, "at least 2 data points are needed"),
             Error::NonFiniteInput => write!(f, "x and y must not contain NaN or infinite values"),
             Error::ConstantX => write!(f, "all x values are identical, no line can be fitted"),
+            Error::InvalidLearningRate => write!(
+                f,
+                "the learning rate must be a finite number greater than 0"
+            ),
             Error::Diverged => write!(f, "training diverged, try a smaller learning rate"),
         }
     }
