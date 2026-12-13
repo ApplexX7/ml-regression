@@ -1,4 +1,19 @@
 //! Simple linear regression (one feature) trained with gradient descent.
+//!
+//! ```
+//! use ft_linear_regression::Trainer;
+//!
+//! let x = [1.0, 2.0, 3.0, 4.0];
+//! let y = [3.0, 5.0, 7.0, 9.0]; // y = 1 + 2x
+//!
+//! let model = Trainer::new().fit(&x, &y)?;
+//!
+//! assert!((model.estimate(10.0) - 21.0).abs() < 1e-6);
+//! assert!(model.r_squared(&x, &y)? > 0.999);
+//! # Ok::<(), ft_linear_regression::Error>(())
+//! ```
+
+#![warn(missing_docs)]
 
 mod error;
 
@@ -8,7 +23,9 @@ pub use error::Error;
 /// The default is an untrained model: both are 0.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Model {
+    /// The intercept: the estimate at `x = 0`.
     pub theta0: f64,
+    /// The slope: how much the estimate changes when `x` grows by 1.
     pub theta1: f64,
 }
 
@@ -69,13 +86,16 @@ impl Trainer {
         Self::default()
     }
 
-    /// Sets the size of each step.
+    /// Sets the size of each step. It must be greater than 0.
+    ///
+    /// Too high and training fails with [`Error::Diverged`]; too low and it
+    /// needs more iterations.
     pub fn learning_rate(mut self, learning_rate: f64) -> Self {
         self.learning_rate = learning_rate;
         self
     }
 
-    /// Sets how many steps are made.
+    /// Sets how many steps are made. With 0 the model stays untrained.
     pub fn iterations(mut self, iterations: usize) -> Self {
         self.iterations = iterations;
         self
@@ -86,6 +106,10 @@ impl Trainer {
     /// `x` is rescaled to [0, 1] during training, because gradient descent
     /// converges very badly on large raw values. The returned model is
     /// converted back, so it works directly on the original units.
+    ///
+    /// All iterations are always run; there is no convergence check. If a few
+    /// `x` values are far away from all the others, the defaults may stop too
+    /// early: raise the number of iterations until the result is stable.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
         check_data(x, y)?;
         if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {

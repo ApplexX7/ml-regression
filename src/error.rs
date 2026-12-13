@@ -5,7 +5,12 @@ use std::fmt;
 #[non_exhaustive]
 pub enum Error {
     /// `x` and `y` do not have the same length.
-    LengthMismatch { x: usize, y: usize },
+    LengthMismatch {
+        /// Length of `x`.
+        x: usize,
+        /// Length of `y`.
+        y: usize,
+    },
     /// There are fewer than 2 data points.
     NotEnoughData,
     /// `x` or `y` contains NaN or an infinite value.
