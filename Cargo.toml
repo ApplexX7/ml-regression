@@ -7,7 +7,12 @@ description = "Simple linear regression (one feature) trained with gradient desc
 repository = "https://github.com/ApplexX7/ft_linear_regression"
 keywords = ["linear-regression", "gradient-descent", "machine-learning", "statistics"]
 categories = ["mathematics", "science"]
-# Only the library is published, not the train and predict programs.
+# Only the library is published, not the car-price programs.
 include = ["/src/*.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
+
+[workspace]
+members = ["car-price"]
+# Lets `cargo run --bin train` and `cargo test` work from the root.
+default-members = [".", "car-price"]
