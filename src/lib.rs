@@ -103,9 +103,10 @@ impl Trainer {
 
     /// Fits a line to the points `(x[i], y[i])`.
     ///
-    /// `x` is rescaled to [0, 1] during training, because gradient descent
-    /// converges very badly on large raw values. The returned model is
-    /// converted back, so it works directly on the original units.
+    /// `x` is standardized during training (mean 0, standard deviation 1), so
+    /// both parameters learn at the same speed whatever the data looks like.
+    /// The returned model is converted back, so it works directly on the
+    /// original units.
     ///
     /// All iterations are always run; there is no convergence check. If a few
     /// `x` values are far away from all the others, the defaults may stop too
@@ -116,13 +117,14 @@ impl Trainer {
             return Err(Error::InvalidLearningRate);
         }
 
-        let min = x.iter().copied().fold(f64::INFINITY, f64::min);
-        let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let range = max - min;
-        if range == 0.0 {
+        if x.iter().all(|&v| v == x[0]) {
             return Err(Error::ConstantX);
         }
-        let scaled: Vec<f64> = x.iter().map(|v| (v - min) / range).collect();
+
+        let m = x.len() as f64;
+        let mean = x.iter().sum::<f64>() / m;
+        let std = (x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / m).sqrt();
+        let scaled: Vec<f64> = x.iter().map(|v| (v - mean) / std).collect();
 
         let mut model = Model::default();
         for _ in 0..self.iterations {
@@ -130,9 +132,9 @@ impl Trainer {
         }
 
         // Undo the scaling:
-        // t0 + t1 * (x - min) / range  ==  (t0 - t1 * min / range) + (t1 / range) * x
-        let theta1 = model.theta1 / range;
-        let theta0 = model.theta0 - theta1 * min;
+        // t0 + t1 * (x - mean) / std  ==  (t0 - t1 * mean / std) + (t1 / std) * x
+        let theta1 = model.theta1 / std;
+        let theta0 = model.theta0 - theta1 * mean;
         if !theta0.is_finite() || !theta1.is_finite() {
             return Err(Error::Diverged);
         }
@@ -198,7 +200,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "min-max scaling converges too slowly"]
     fn converges_with_an_outlier() {
         // 99 points below 1 and one at 1000.
         let mut x: Vec<f64> = (0..99).map(|v| v as f64 / 100.0).collect();
