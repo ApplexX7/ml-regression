@@ -65,3 +65,28 @@ fn parse_model(content: &str) -> Option<Model> {
     let theta1: f64 = theta1.parse().ok()?;
     (theta0.is_finite() && theta1.is_finite()).then_some(Model { theta0, theta1 })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_dataset_rows() {
+        assert_eq!(parse_row("240000,3650"), Some((240000.0, 3650.0)));
+        for bad in ["", "240000", "a,b", "1,2,3", "nan,1"] {
+            assert_eq!(parse_row(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn parses_saved_thetas() {
+        let model = Model {
+            theta0: 8499.5,
+            theta1: -0.02,
+        };
+        assert_eq!(parse_model("8499.5,-0.02\n"), Some(model));
+        for bad in ["", "8499.5", "a,b", "inf,1"] {
+            assert_eq!(parse_model(bad), None, "{bad}");
+        }
+    }
+}
