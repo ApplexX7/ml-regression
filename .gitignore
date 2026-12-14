@@ -30,3 +30,6 @@ rustc-ice-*.txt
 
 # Written by the training program
 /theta.csv
+
+# Written by the plot program
+/plot.svg
