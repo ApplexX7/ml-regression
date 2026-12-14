@@ -1,14 +1,15 @@
-use crate::{Error, check_data};
+use crate::{Error, Model, check_data};
 use plotters::prelude::*;
 use std::ops::Range;
 
 const SIZE: (u32, u32) = (900, 600);
 const POINT_COLOR: RGBColor = RGBColor(37, 125, 224);
+const LINE_COLOR: RGBColor = RGBColor(244, 114, 48);
 const TITLE_COLOR: RGBColor = RGBColor(25, 25, 25);
 const TEXT_COLOR: RGBColor = RGBColor(102, 102, 102);
 const GRID_COLOR: RGBColor = RGBColor(230, 230, 230);
 
-/// Draws data points as an SVG image.
+/// Draws data points and the regression line as an SVG image.
 ///
 /// Needs the `plot` feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,10 +44,30 @@ impl Plot {
     }
 
     /// Draws the points `(x[i], y[i])` and returns the SVG code.
-    pub fn to_svg(&self, x: &[f64], y: &[f64]) -> Result<String, Error> {
+    ///
+    /// With a model, its regression line is drawn too.
+    ///
+    /// ```
+    /// use simple_linreg::{Plot, Trainer};
+    ///
+    /// let sizes = [30.0, 50.0, 80.0];
+    /// let prices = [100.0, 160.0, 250.0];
+    /// let model = Trainer::new().fit(&sizes, &prices)?;
+    ///
+    /// let svg = Plot::new()
+    ///     .title("House prices")
+    ///     .x_label("Size (m²)")
+    ///     .y_label("Price")
+    ///     .to_svg(&sizes, &prices, Some(&model))?;
+    /// // std::fs::write("plot.svg", svg) saves the image.
+    /// # assert!(svg.contains("House prices"));
+    /// # Ok::<(), simple_linreg::Error>(())
+    /// ```
+    pub fn to_svg(&self, x: &[f64], y: &[f64], model: Option<&Model>) -> Result<String, Error> {
         check_data(x, y)?;
         let mut svg = String::new();
-        self.draw(&mut svg, x, y).map_err(|_| Error::Drawing)?;
+        self.draw(&mut svg, x, y, model)
+            .map_err(|_| Error::Drawing)?;
         Ok(svg)
     }
 
@@ -55,9 +76,17 @@ impl Plot {
         svg: &mut String,
         x: &[f64],
         y: &[f64],
+        model: Option<&Model>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let x_axis = axis(x.iter().copied())?;
-        let y_axis = axis(y.iter().copied())?;
+        // The line goes from the lowest to the highest x.
+        let line = model.map(|model| {
+            let min = x.iter().copied().fold(f64::INFINITY, f64::min);
+            let max = x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            [min, max].map(|x| (x, model.estimate(x)))
+        });
+        let line_y = line.iter().flatten().map(|&(_, y)| y);
+        let y_axis = axis(y.iter().copied().chain(line_y))?;
 
         let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
         root.fill(&WHITE)?;
@@ -87,6 +116,32 @@ impl Plot {
                 .draw_series(points.map(|(&x, &y)| Circle::new((x, y), radius, color.filled())))?;
         }
 
+        if let Some(line) = line {
+            chart
+                .draw_series([PathElement::new(line, LINE_COLOR.stroke_width(2))])?
+                .label("Regression line")
+                .legend(|(x, y)| {
+                    PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2))
+                });
+            // Draws nothing more: it only adds the points to the legend.
+            chart
+                .draw_series(std::iter::empty::<Circle<(f64, f64), i32>>())?
+                .label("Data")
+                .legend(|(x, y)| Circle::new((x + 10, y), 5, POINT_COLOR.filled()));
+            // The legend goes to the top corner that the line leaves free.
+            let position = if line[0].1 > line[1].1 {
+                SeriesLabelPosition::UpperRight
+            } else {
+                SeriesLabelPosition::UpperLeft
+            };
+            chart
+                .configure_series_labels()
+                .position(position)
+                .label_font(("sans-serif", 14, &TEXT_COLOR))
+                .background_style(WHITE)
+                .draw()?;
+        }
+
         root.present()?;
         Ok(())
     }
@@ -94,9 +149,14 @@ impl Plot {
 
 /// The range of an axis: all the values, with 5% of space on both sides.
 fn axis(values: impl Iterator<Item = f64>) -> Result<Range<f64>, Error> {
-    let (min, max) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), v| {
-        (min.min(v), max.max(v))
-    });
+    let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+    for v in values {
+        if !v.is_finite() {
+            return Err(Error::Drawing);
+        }
+        min = min.min(v);
+        max = max.max(v);
+    }
     let space = if max > min {
         (max - min) * 0.05
     } else if min != 0.0 {
@@ -148,12 +208,36 @@ mod tests {
             .title("Sizes < 10 & more")
             .x_label("Size")
             .y_label("Cost");
-        let svg = plot.to_svg(&X, &Y).unwrap();
+        let svg = plot.to_svg(&X, &Y, None).unwrap();
         assert!(svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"));
         assert_eq!(count_points(&svg), 3);
         for text in ["Sizes &lt; 10 &amp; more", "Size", "Cost"] {
             assert!(svg.contains(text), "{text}");
         }
+    }
+
+    #[test]
+    fn draws_the_line_only_with_a_model() {
+        let model = Model {
+            theta0: 0.0,
+            theta1: 2.0,
+        };
+        let with_line = Plot::new().to_svg(&X, &Y, Some(&model)).unwrap();
+        let without_line = Plot::new().to_svg(&X, &Y, None).unwrap();
+        assert!(with_line.contains("#F47230") && with_line.contains("Regression line"));
+        assert!(!without_line.contains("#F47230"));
+    }
+
+    #[test]
+    fn rejects_a_model_that_cannot_be_drawn() {
+        let model = Model {
+            theta0: f64::NAN,
+            theta1: f64::INFINITY,
+        };
+        assert_eq!(
+            Plot::new().to_svg(&X, &Y, Some(&model)),
+            Err(Error::Drawing)
+        );
     }
 
     #[test]
@@ -168,7 +252,7 @@ mod tests {
         ];
         for values in cases {
             assert_eq!(
-                count_points(&Plot::new().to_svg(&values, &values).unwrap()),
+                count_points(&Plot::new().to_svg(&values, &values, None).unwrap()),
                 2,
                 "{values:?}"
             );
@@ -177,9 +261,12 @@ mod tests {
 
     #[test]
     fn rejects_data_that_cannot_be_drawn() {
-        assert_eq!(Plot::new().to_svg(&[], &[]), Err(Error::NotEnoughData));
+        assert_eq!(
+            Plot::new().to_svg(&[], &[], None),
+            Err(Error::NotEnoughData)
+        );
         let huge = [f64::MIN, f64::MAX];
-        assert_eq!(Plot::new().to_svg(&huge, &huge), Err(Error::Drawing));
+        assert_eq!(Plot::new().to_svg(&huge, &huge, None), Err(Error::Drawing));
     }
 
     #[test]
