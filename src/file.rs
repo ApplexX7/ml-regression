@@ -1,6 +1,7 @@
+use crate::Model;
 use csv::{ErrorKind, ReaderBuilder, Trim};
 use std::path::Path;
-use std::{fmt, io};
+use std::{fmt, fs, io};
 
 /// Everything that can go wrong when reading or writing a file.
 ///
@@ -21,6 +22,8 @@ pub enum FileError {
     },
     /// The file is not valid CSV.
     InvalidCsv(String),
+    /// The file does not contain a saved model.
+    InvalidModel,
 }
 
 impl fmt::Display for FileError {
@@ -32,6 +35,7 @@ impl fmt::Display for FileError {
                 write!(f, "line {line}: '{value}' is not a valid number")
             }
             FileError::InvalidCsv(message) => write!(f, "{message}"),
+            FileError::InvalidModel => write!(f, "the file does not contain a saved model"),
         }
     }
 }
@@ -43,6 +47,41 @@ impl std::error::Error for FileError {
             _ => None,
         }
     }
+}
+
+impl Model {
+    /// Saves the model in a file, as `theta0,theta1`.
+    ///
+    /// Needs the `csv` feature.
+    ///
+    /// ```no_run
+    /// use simple_linreg::{Model, Trainer};
+    ///
+    /// let model = Trainer::new().fit(&[1.0, 2.0], &[3.0, 5.0])?;
+    /// model.save("theta.csv")?;
+    ///
+    /// // Later, or in another program:
+    /// let model = Model::load("theta.csv")?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), FileError> {
+        fs::write(path, format!("{},{}\n", self.theta0, self.theta1)).map_err(FileError::Io)
+    }
+
+    /// Loads a model saved with [`Model::save`].
+    ///
+    /// Needs the `csv` feature.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
+        let content = fs::read_to_string(path).map_err(FileError::Io)?;
+        parse_model(&content).ok_or(FileError::InvalidModel)
+    }
+}
+
+fn parse_model(content: &str) -> Option<Model> {
+    let (theta0, theta1) = content.trim().split_once(',')?;
+    let theta0: f64 = theta0.trim().parse().ok()?;
+    let theta1: f64 = theta1.trim().parse().ok()?;
+    (theta0.is_finite() && theta1.is_finite()).then_some(Model { theta0, theta1 })
 }
 
 /// Reads two columns of a CSV file, chosen by their name in the first line.
@@ -107,7 +146,7 @@ fn csv_error(e: csv::Error) -> FileError {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::{env, fs, process};
+    use std::{env, process};
 
     /// A temporary file, deleted at the end of the test.
     struct TempFile(PathBuf);
@@ -152,6 +191,28 @@ mod tests {
             FileError::InvalidValue { line: 2, .. }
         ));
         assert!(matches!(read("x,y\n1\n"), FileError::InvalidCsv(_)));
+    }
+
+    #[test]
+    fn loads_exactly_what_was_saved() {
+        let file = TempFile::new("model.csv", "");
+        let model = Model {
+            theta0: 8499.59964993321,
+            theta1: -0.1 - 0.2,
+        };
+        model.save(&file.0).unwrap();
+        assert_eq!(Model::load(&file.0).unwrap(), model);
+    }
+
+    #[test]
+    fn rejects_files_that_are_not_models() {
+        for content in ["", "8499.5", "a,b", "1,2,3", "inf,1"] {
+            let file = TempFile::new("not-a-model.csv", content);
+            assert!(
+                matches!(Model::load(&file.0), Err(FileError::InvalidModel)),
+                "{content}"
+            );
+        }
     }
 
     #[test]
