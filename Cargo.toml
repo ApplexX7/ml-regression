@@ -10,7 +10,12 @@ categories = ["mathematics", "science"]
 # Only the library is published, not the car-price programs.
 include = ["/src/*.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
+[features]
+# Draws the data and the regression line as an SVG image.
+plot = ["dep:plotters"]
+
 [dependencies]
+plotters = { version = "0.3", default-features = false, features = ["svg_backend"], optional = true }
 
 [workspace]
 members = ["car-price"]
