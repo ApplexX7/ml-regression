@@ -198,6 +198,18 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "min-max scaling converges too slowly"]
+    fn converges_with_an_outlier() {
+        // 99 points below 1 and one at 1000.
+        let mut x: Vec<f64> = (0..99).map(|v| v as f64 / 100.0).collect();
+        x.push(1000.0);
+        let y: Vec<f64> = x.iter().map(|v| 5.0 + 2.0 * v).collect();
+        let model = Trainer::new().fit(&x, &y).unwrap();
+        assert!((model.theta0 - 5.0).abs() < 1e-6);
+        assert!((model.theta1 - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn rejects_unusable_data() {
         assert_eq!(train(&[], &[], 0.1, 10), Err(Error::NotEnoughData));
         assert_eq!(
