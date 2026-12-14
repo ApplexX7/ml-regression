@@ -1,4 +1,4 @@
-use car_price::{THETA_FILE, dataset_path, read_dataset, save_model};
+use car_price::{THETA_FILE, dataset_path, read_dataset};
 use simple_linreg::Trainer;
 use std::process;
 
@@ -20,7 +20,9 @@ fn run() -> Result<(), String> {
         .iterations(ITERATIONS)
         .fit(&mileages, &prices)
         .map_err(|e| e.to_string())?;
-    save_model(&model)?;
+    model
+        .save(THETA_FILE)
+        .map_err(|e| format!("cannot write {THETA_FILE}: {e}"))?;
 
     println!("Trained on {} cars from {path}", mileages.len());
     println!("theta0 = {}", model.theta0);

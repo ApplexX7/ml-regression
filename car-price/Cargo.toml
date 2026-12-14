@@ -6,4 +6,4 @@ license = "MIT"
 publish = false
 
 [dependencies]
-simple-linreg = { path = "..", features = ["plot"] }
+simple-linreg = { path = "..", features = ["csv", "plot"] }
