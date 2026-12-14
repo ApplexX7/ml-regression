@@ -16,10 +16,14 @@
 #![warn(missing_docs)]
 
 mod error;
+#[cfg(feature = "csv")]
+mod file;
 #[cfg(feature = "plot")]
 mod plot;
 
 pub use error::Error;
+#[cfg(feature = "csv")]
+pub use file::{FileError, read_csv};
 #[cfg(feature = "plot")]
 pub use plot::Plot;
 
