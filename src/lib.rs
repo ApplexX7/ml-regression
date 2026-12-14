@@ -16,8 +16,12 @@
 #![warn(missing_docs)]
 
 mod error;
+#[cfg(feature = "plot")]
+mod plot;
 
 pub use error::Error;
+#[cfg(feature = "plot")]
+pub use plot::Plot;
 
 /// The two parameters of the line `y = theta0 + theta1 * x`.
 /// The default is an untrained model: both are 0.

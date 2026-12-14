@@ -23,6 +23,10 @@ pub enum Error {
     InvalidLearningRate,
     /// The parameters grew to infinity: the learning rate is too high.
     Diverged,
+    /// The graph could not be drawn, for example because the values are too
+    /// large.
+    #[cfg(feature = "plot")]
+    Drawing,
 }
 
 impl fmt::Display for Error {
@@ -39,6 +43,8 @@ impl fmt::Display for Error {
                 f,
                 "the learning rate must be a finite number greater than 0"
             ),
+            #[cfg(feature = "plot")]
+            Error::Drawing => write!(f, "the graph could not be drawn"),
             Error::Diverged => write!(f, "training diverged, try a smaller learning rate"),
         }
     }
