@@ -1,10 +1,11 @@
-use car_price::{dataset_path, read_dataset};
+use car_price::{dataset_path, load_model, read_dataset};
 use plotters::prelude::*;
 use std::error::Error;
 use std::process;
 
 const PLOT_FILE: &str = "plot.svg";
 const CARS_COLOR: RGBColor = RGBColor(37, 125, 224);
+const LINE_COLOR: RGBColor = RGBColor(244, 114, 48);
 const TITLE_COLOR: RGBColor = RGBColor(25, 25, 25);
 const TEXT_COLOR: RGBColor = RGBColor(102, 102, 102);
 const GRID_COLOR: RGBColor = RGBColor(230, 230, 230);
@@ -21,6 +22,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     if mileages.is_empty() {
         return Err("the dataset is empty".into());
     }
+    let model = load_model()?;
     let max_mileage = max(&mileages);
     let max_price = max(&prices);
 
@@ -53,6 +55,28 @@ fn run() -> Result<(), Box<dyn Error>> {
         chart.draw_series(
             points.map(|(&km, &price)| Circle::new((km, price), radius, color.filled())),
         )?;
+    }
+
+    if let Some(model) = model {
+        let min_mileage = mileages.iter().copied().fold(f64::INFINITY, f64::min);
+        let line = [min_mileage, max_mileage].map(|km| (km, model.estimate(km)));
+        chart
+            .draw_series([PathElement::new(line, LINE_COLOR.stroke_width(2))])?
+            .label("Regression line")
+            .legend(|(x, y)| PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2)));
+        // Draws nothing more: it only adds the points to the legend.
+        chart
+            .draw_series(std::iter::empty::<Circle<(f64, f64), i32>>())?
+            .label("Cars")
+            .legend(|(x, y)| Circle::new((x + 10, y), 5, CARS_COLOR.filled()));
+        chart
+            .configure_series_labels()
+            .position(SeriesLabelPosition::UpperRight)
+            .label_font(("sans-serif", 14, &TEXT_COLOR))
+            .background_style(WHITE)
+            .draw()?;
+    } else {
+        println!("The model is not trained: only the cars are drawn");
     }
 
     root.present()?;
