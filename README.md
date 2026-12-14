@@ -39,9 +39,6 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 | `Model::mean_squared_error(&x, &y)` | Average squared error, 0 is a perfect fit |
 | `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
 
-If a few `x` values are far away from all the others, training needs more
-iterations than the default.
-
 ## ft_linear_regression
 
 This library started as the 42 project `ft_linear_regression`: predicting the

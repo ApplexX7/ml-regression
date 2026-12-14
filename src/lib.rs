@@ -108,9 +108,7 @@ impl Trainer {
     /// The returned model is converted back, so it works directly on the
     /// original units.
     ///
-    /// All iterations are always run; there is no convergence check. If a few
-    /// `x` values are far away from all the others, the defaults may stop too
-    /// early: raise the number of iterations until the result is stable.
+    /// All iterations are always run; there is no convergence check.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
         check_data(x, y)?;
         if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {
