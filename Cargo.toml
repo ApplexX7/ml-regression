@@ -13,8 +13,11 @@ include = ["/src/*.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 [features]
 # Draws the data and the regression line as an SVG image.
 plot = ["dep:plotters"]
+# Reads datasets from CSV files, saves and loads trained models.
+csv = ["dep:csv"]
 
 [dependencies]
+csv = { version = "1", optional = true }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend"], optional = true }
 
 [workspace]
