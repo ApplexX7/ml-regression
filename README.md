@@ -42,13 +42,15 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 ## ft_linear_regression
 
 This library started as the 42 project `ft_linear_regression`: predicting the
-price of a car from its mileage. The two programs are in the
+price of a car from its mileage. The programs are in the
 [repository](https://github.com/ApplexX7/ft_linear_regression), not in the
 published crate. Run them from the root of the repository:
 
 ```sh
-cargo run --bin train     # trains on data.csv and saves theta.csv
-cargo run --bin predict   # asks for a mileage and estimates the price
+cargo run --bin train       # trains on data.csv and saves theta.csv
+cargo run --bin predict     # asks for a mileage and estimates the price
+cargo run --bin plot        # draws the cars and the regression line in plot.svg
+cargo run --bin precision   # prints the R² score and the typical error
 ```
 
 Before training, both thetas are 0, so every estimate is 0.
