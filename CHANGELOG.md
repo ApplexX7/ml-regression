@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+First version on crates.io.
+
+- The package is now called `ml-regression` (before: `simple-linreg`)
+- `csv` feature: `csv_columns` lists the column names of a file
+
 ## 1.2.0
 
 Linear regression with several inputs. Code written for 1.1.0 works unchanged.
