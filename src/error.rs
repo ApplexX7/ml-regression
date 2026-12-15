@@ -11,6 +11,14 @@ pub enum Error {
         /// Length of `y`.
         y: usize,
     },
+    /// A row does not have the same number of inputs as the others, or as the
+    /// model.
+    InputCountMismatch {
+        /// Number of inputs needed.
+        expected: usize,
+        /// Number of inputs found.
+        found: usize,
+    },
     /// There are fewer than 2 data points.
     NotEnoughData,
     /// `x` or `y` contains NaN or an infinite value.
@@ -34,6 +42,9 @@ impl fmt::Display for Error {
         match self {
             Error::LengthMismatch { x, y } => {
                 write!(f, "x and y must have the same length (got {x} and {y})")
+            }
+            Error::InputCountMismatch { expected, found } => {
+                write!(f, "expected {expected} inputs, got {found}")
             }
             Error::NotEnoughData => write!(f, "at least 2 data points are needed"),
             Error::NonFiniteInput => write!(f, "x and y must not contain NaN or infinite values"),

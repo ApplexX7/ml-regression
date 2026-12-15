@@ -23,12 +23,14 @@
 mod error;
 #[cfg(feature = "csv")]
 mod file;
+mod multi;
 #[cfg(feature = "plot")]
 mod plot;
 
 pub use error::Error;
 #[cfg(feature = "csv")]
 pub use file::{FileError, read_csv};
+pub use multi::MultiModel;
 #[cfg(feature = "plot")]
 pub use plot::Plot;
 
