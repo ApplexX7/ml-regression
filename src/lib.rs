@@ -51,7 +51,7 @@ impl Model {
     /// Mean squared error on the given points. 0 is a perfect fit.
     pub fn mean_squared_error(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
         check_data(x, y)?;
-        Ok(self.squared_error_sum(x, y) / x.len() as f64)
+        Ok(mean_squared_error(&self.estimate_all(x), y))
     }
 
     /// R² score (coefficient of determination) on the given points.
@@ -60,19 +60,11 @@ impl Model {
     /// `y`, and a negative score is worse than that.
     pub fn r_squared(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
         check_data(x, y)?;
-        if y.iter().all(|&v| v == y[0]) {
-            return Err(Error::ConstantY);
-        }
-        let mean = y.iter().sum::<f64>() / y.len() as f64;
-        let total: f64 = y.iter().map(|v| (v - mean).powi(2)).sum();
-        Ok(1.0 - self.squared_error_sum(x, y) / total)
+        r_squared(&self.estimate_all(x), y)
     }
 
-    fn squared_error_sum(&self, x: &[f64], y: &[f64]) -> f64 {
-        x.iter()
-            .zip(y)
-            .map(|(&xi, &yi)| (self.estimate(xi) - yi).powi(2))
-            .sum()
+    fn estimate_all(&self, x: &[f64]) -> Vec<f64> {
+        x.iter().map(|&v| self.estimate(v)).collect()
     }
 }
 
@@ -161,6 +153,23 @@ fn check_data(x: &[f64], y: &[f64]) -> Result<(), Error> {
         return Err(Error::NonFiniteInput);
     }
     Ok(())
+}
+
+fn squared_error_sum(estimates: &[f64], y: &[f64]) -> f64 {
+    estimates.iter().zip(y).map(|(e, y)| (e - y).powi(2)).sum()
+}
+
+fn mean_squared_error(estimates: &[f64], y: &[f64]) -> f64 {
+    squared_error_sum(estimates, y) / y.len() as f64
+}
+
+fn r_squared(estimates: &[f64], y: &[f64]) -> Result<f64, Error> {
+    if y.iter().all(|&v| v == y[0]) {
+        return Err(Error::ConstantY);
+    }
+    let mean = y.iter().sum::<f64>() / y.len() as f64;
+    let total: f64 = y.iter().map(|v| (v - mean).powi(2)).sum();
+    Ok(1.0 - squared_error_sum(estimates, y) / total)
 }
 
 struct Standardized {
