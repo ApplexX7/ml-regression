@@ -4,7 +4,7 @@ use crate::state::State;
 use eframe::egui::{
     self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, TextEdit, Ui,
 };
-use egui_plot::{Legend, Plot, PlotPoints, Points};
+use egui_plot::{Legend, Line, Plot, PlotPoints, Points};
 use std::time::Duration;
 
 pub struct App {
@@ -109,6 +109,7 @@ impl App {
             .zip(&state.y)
             .map(|(&x, &y)| [x, y])
             .collect();
+        let line = state.line();
 
         // A new name for each dataset makes the graph fit the new data.
         Plot::new(format!("graph {}", state.data_version))
@@ -117,6 +118,13 @@ impl App {
             .legend(Legend::default())
             .show(ui, |plot| {
                 plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
+                if let Some(line) = line {
+                    plot.line(
+                        Line::new("Regression line", line.to_vec())
+                            .width(2.0)
+                            .color(colors.line),
+                    );
+                }
             });
     }
 }
@@ -148,6 +156,7 @@ impl eframe::App for App {
 /// The colors of the graph. They stay different for colorblind people.
 struct Colors {
     data: Color32,
+    line: Color32,
 }
 
 impl Colors {
@@ -155,10 +164,12 @@ impl Colors {
         if dark_mode {
             Self {
                 data: Color32::from_rgb(51, 140, 237),
+                line: Color32::from_rgb(231, 102, 36),
             }
         } else {
             Self {
                 data: Color32::from_rgb(37, 125, 224),
+                line: Color32::from_rgb(244, 114, 48),
             }
         }
     }

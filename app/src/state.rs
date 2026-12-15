@@ -171,6 +171,14 @@ impl State {
         Some(mse.sqrt())
     }
 
+    /// Both ends of the regression line, if the model is trained.
+    pub fn line(&self) -> Option<[[f64; 2]; 2]> {
+        let model = self.model?;
+        let min = self.x.iter().copied().reduce(f64::min)?;
+        let max = self.x.iter().copied().reduce(f64::max)?;
+        Some([min, max].map(|x| [x, model.estimate(x)]))
+    }
+
     fn info(&mut self, text: String) {
         self.message = Message {
             text,
@@ -313,5 +321,17 @@ mod tests {
         train(&mut state);
         assert!(state.r_squared().unwrap() > 0.999_999);
         assert!(state.typical_error().unwrap() < 1e-6);
+    }
+
+    #[test]
+    fn the_line_goes_from_the_lowest_to_the_highest_x() {
+        let file = TempFile::new("line.csv", "x,y\n4,0\n1,0\n2,0\n");
+        let mut state = open(&file);
+        assert_eq!(state.line(), None);
+        state.model = Some(Model {
+            theta0: 1.0,
+            theta1: 2.0,
+        });
+        assert_eq!(state.line(), Some([[1.0, 3.0], [4.0, 9.0]]));
     }
 }
