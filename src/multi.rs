@@ -1,4 +1,4 @@
-use crate::{Error, Standardized, Trainer, standardize};
+use crate::{Error, Standardized, Trainer, mean_squared_error, r_squared, standardize};
 
 /// A model with several inputs:
 /// `y = theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...`
@@ -23,6 +23,22 @@ impl MultiModel {
         }
         let sum: f64 = self.thetas.iter().zip(x).map(|(theta, x)| theta * x).sum();
         Ok(self.theta0 + sum)
+    }
+
+    /// Mean squared error on the given rows. 0 is a perfect fit.
+    pub fn mean_squared_error<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<f64, Error> {
+        check_rows(x, y)?;
+        Ok(mean_squared_error(&self.estimate_all(x)?, y))
+    }
+
+    /// R² score on the given rows, see [`Model::r_squared`](crate::Model::r_squared).
+    pub fn r_squared<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<f64, Error> {
+        check_rows(x, y)?;
+        r_squared(&self.estimate_all(x)?, y)
+    }
+
+    fn estimate_all<R: AsRef<[f64]>>(&self, x: &[R]) -> Result<Vec<f64>, Error> {
+        x.iter().map(|row| self.estimate(row.as_ref())).collect()
     }
 }
 
@@ -220,5 +236,25 @@ mod tests {
                 found: 1
             })
         );
+    }
+
+    #[test]
+    fn scores_compare_estimates_with_y() {
+        let model = MultiModel {
+            theta0: 0.0,
+            thetas: vec![1.0, 1.0],
+        };
+        let rows = [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
+        // Estimates are 2, 4 and 6; errors are 0, 0 and -3.
+        let y = [2.0, 4.0, 9.0];
+        assert_eq!(model.mean_squared_error(&rows, &y), Ok(3.0));
+        // The mean of y is 5, so the total is 9 + 1 + 16.
+        assert_eq!(model.r_squared(&rows, &y), Ok(1.0 - 9.0 / 26.0));
+        assert_eq!(model.r_squared(&rows, &[1.0; 3]), Err(Error::ConstantY));
+        let mismatch = Error::InputCountMismatch {
+            expected: 2,
+            found: 1,
+        };
+        assert_eq!(model.r_squared(&[[1.0], [2.0]], &[1.0, 2.0]), Err(mismatch));
     }
 }
