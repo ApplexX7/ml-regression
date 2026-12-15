@@ -128,18 +128,11 @@ impl Trainer {
             return Err(Error::InvalidLearningRate);
         }
 
-        if x.iter().all(|&v| v == x[0]) {
-            return Err(Error::ConstantX);
-        }
-
-        let m = x.len() as f64;
-        let mean = x.iter().sum::<f64>() / m;
-        let std = (x.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / m).sqrt();
-        let scaled: Vec<f64> = x.iter().map(|v| (v - mean) / std).collect();
+        let Standardized { values, mean, std } = standardize(x).ok_or(Error::ConstantX)?;
 
         let mut model = Model::default();
         for _ in 0..self.iterations {
-            model = gradient_step(model, &scaled, y, self.learning_rate);
+            model = gradient_step(model, &values, y, self.learning_rate);
         }
 
         // Undo the scaling:
@@ -168,6 +161,25 @@ fn check_data(x: &[f64], y: &[f64]) -> Result<(), Error> {
         return Err(Error::NonFiniteInput);
     }
     Ok(())
+}
+
+struct Standardized {
+    values: Vec<f64>,
+    mean: f64,
+    std: f64,
+}
+
+/// Rescales values to mean 0 and standard deviation 1.
+/// Returns `None` if they are all identical.
+fn standardize(values: &[f64]) -> Option<Standardized> {
+    if values.iter().all(|&v| v == values[0]) {
+        return None;
+    }
+    let m = values.len() as f64;
+    let mean = values.iter().sum::<f64>() / m;
+    let std = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / m).sqrt();
+    let values = values.iter().map(|v| (v - mean) / std).collect();
+    Some(Standardized { values, mean, std })
 }
 
 /// One step of gradient descent over the whole dataset.
