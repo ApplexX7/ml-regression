@@ -1,4 +1,4 @@
-use crate::Model;
+use crate::{Model, MultiModel};
 use csv::{ErrorKind, ReaderBuilder, Trim};
 use std::path::Path;
 use std::{fmt, fs, io};
@@ -73,15 +73,47 @@ impl Model {
     /// Needs the `csv` feature.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
         let content = fs::read_to_string(path).map_err(FileError::Io)?;
-        parse_model(&content).ok_or(FileError::InvalidModel)
+        match parse_thetas(&content).as_deref() {
+            Some(&[theta0, theta1]) => Ok(Self { theta0, theta1 }),
+            _ => Err(FileError::InvalidModel),
+        }
     }
 }
 
-fn parse_model(content: &str) -> Option<Model> {
-    let (theta0, theta1) = content.trim().split_once(',')?;
-    let theta0: f64 = theta0.trim().parse().ok()?;
-    let theta1: f64 = theta1.trim().parse().ok()?;
-    (theta0.is_finite() && theta1.is_finite()).then_some(Model { theta0, theta1 })
+impl MultiModel {
+    /// Saves the model in a file, as `theta0,theta1,theta2,...`.
+    ///
+    /// Needs the `csv` feature.
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), FileError> {
+        let mut line = self.theta0.to_string();
+        for theta in &self.thetas {
+            line.push_str(&format!(",{theta}"));
+        }
+        line.push('\n');
+        fs::write(path, line).map_err(FileError::Io)
+    }
+
+    /// Loads a model saved with [`MultiModel::save`].
+    ///
+    /// Needs the `csv` feature.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
+        let content = fs::read_to_string(path).map_err(FileError::Io)?;
+        match parse_thetas(&content).as_deref() {
+            Some([theta0, thetas @ ..]) if !thetas.is_empty() => Ok(Self {
+                theta0: *theta0,
+                thetas: thetas.to_vec(),
+            }),
+            _ => Err(FileError::InvalidModel),
+        }
+    }
+}
+
+fn parse_thetas(content: &str) -> Option<Vec<f64>> {
+    content
+        .trim()
+        .split(',')
+        .map(|theta| theta.trim().parse().ok().filter(|v: &f64| v.is_finite()))
+        .collect()
 }
 
 /// Reads two columns of a CSV file, chosen by their name in the first line.
@@ -251,6 +283,25 @@ mod tests {
         };
         model.save(&file.0).unwrap();
         assert_eq!(Model::load(&file.0).unwrap(), model);
+    }
+
+    #[test]
+    fn saves_and_loads_several_thetas() {
+        let file = TempFile::new("multi-model.csv", "");
+        let model = MultiModel {
+            theta0: 8499.59964993321,
+            thetas: vec![-0.1 - 0.2, 1e-9, 4.0],
+        };
+        model.save(&file.0).unwrap();
+        assert_eq!(MultiModel::load(&file.0).unwrap(), model);
+        assert!(matches!(Model::load(&file.0), Err(FileError::InvalidModel)));
+        for content in ["", "8499.5", "1,2,a", "1,2,inf"] {
+            let file = TempFile::new("not-a-multi-model.csv", content);
+            assert!(
+                matches!(MultiModel::load(&file.0), Err(FileError::InvalidModel)),
+                "{content}"
+            );
+        }
     }
 
     #[test]
