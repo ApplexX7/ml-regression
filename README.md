@@ -1,7 +1,7 @@
 # simple-linreg
 
 Simple linear regression (one feature) in Rust, trained with gradient descent.
-It has no dependencies.
+It has no dependencies by default.
 
 ## Install
 
@@ -38,6 +38,41 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 | `Model::estimate(x)` | `theta0 + (theta1 * x)` |
 | `Model::mean_squared_error(&x, &y)` | Average squared error, 0 is a perfect fit |
 | `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
+
+## Optional features
+
+| Feature | What it adds | Dependency |
+| --- | --- | --- |
+| `csv` | Reads datasets, saves and loads trained models | `csv` |
+| `plot` | Draws the data and the regression line as an SVG image | `plotters` |
+
+```sh
+cargo add simple-linreg --features csv,plot
+```
+
+```rust
+use simple_linreg::{Model, Plot, Trainer, read_csv};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Columns are chosen by their name in the first line of the file.
+    let (sizes, prices) = read_csv("houses.csv", "size", "price")?;
+
+    let model = Trainer::new().fit(&sizes, &prices)?;
+    model.save("theta.csv")?;
+
+    // Later, without training again:
+    let model = Model::load("theta.csv")?;
+    println!("{}", model.estimate(75.0));
+
+    let svg = Plot::new()
+        .title("House prices")
+        .x_label("Size (m²)")
+        .y_label("Price")
+        .to_svg(&sizes, &prices, Some(&model))?; // None draws only the points
+    std::fs::write("plot.svg", svg)?;
+    Ok(())
+}
+```
 
 ## ft_linear_regression
 
