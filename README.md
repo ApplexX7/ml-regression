@@ -171,6 +171,18 @@ To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
 and follow the steps in [its README](car-price/README.md#run-it). They include a
 small dataset to copy.
 
+## Contributing
+
+Bug reports, ideas and code are welcome. Read the
+[contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md) first: it explains how to
+start and which checks to run.
+
+## Security
+
+To report a security problem, do not open a public issue. Follow the
+[security policy](https://github.com/ApplexX7/ml-regression/blob/main/SECURITY.md), which also explains what the
+project does with your data.
+
 ## License
 
 [MIT](LICENSE)
