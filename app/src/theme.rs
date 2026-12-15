@@ -135,3 +135,12 @@ pub fn card<R>(ui: &mut Ui, text: &str, add_contents: impl FnOnce(&mut Ui) -> R)
         })
         .inner
 }
+
+/// One of several choices: yellow if it is the chosen one. Returns whether it
+/// was clicked.
+pub fn choice(ui: &mut Ui, chosen: bool, text: &str) -> bool {
+    let button = Button::new(text)
+        .selected(chosen)
+        .min_size([130.0, 30.0].into());
+    ui.add(button).clicked()
+}

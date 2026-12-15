@@ -36,16 +36,19 @@ pub fn show(ui: &mut Ui, state: &mut State) {
 
 /// Asks whether to predict from one number or from several.
 pub fn choose_kind(ui: &mut Ui, several: &mut bool) {
-    ui.radio_value(
-        several,
-        false,
-        "One input: for example, the price of a car from its km",
-    );
-    ui.radio_value(
-        several,
-        true,
-        "Several inputs: for example, the price of a car from its km, its age and its power",
-    );
+    ui.horizontal(|ui| {
+        if theme::choice(ui, !*several, "One input") {
+            *several = false;
+        }
+        if theme::choice(ui, *several, "Several inputs") {
+            *several = true;
+        }
+    });
+    ui.label(if *several {
+        "For example, the price of a car from its km, its age and its power"
+    } else {
+        "For example, the price of a car from its km"
+    });
 }
 
 fn choose_file(ui: &mut Ui, state: &mut State) {
