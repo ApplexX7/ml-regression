@@ -5,7 +5,7 @@ use eframe::egui::{
     self, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText,
     TextEdit, Ui, Window,
 };
-use egui_plot::{Legend, Line, MarkerShape, Plot, PlotPoints, Points};
+use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
 
 const HELP: [(&str, &str); 5] = [
@@ -192,6 +192,8 @@ impl App {
         Plot::new(format!("graph {}", state.data_version))
             .x_axis_label(state.x_column.as_str())
             .y_axis_label(state.y_column.as_str())
+            .x_grid_spacer(grid)
+            .y_grid_spacer(grid)
             .legend(Legend::default())
             .show(ui, |plot| {
                 plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
@@ -307,6 +309,28 @@ fn column_menu(ui: &mut Ui, label: &str, columns: &[String], selected: &mut Stri
     *selected != before
 }
 
+/// Places 4 to 8 grid lines on round numbers, each with its value on the axis.
+fn grid(input: GridInput) -> Vec<GridMark> {
+    let (min, max) = input.bounds;
+    let step_size = round_step((max - min) / 8.0);
+    let first = (min / step_size).ceil();
+    (0..=8)
+        .map(|i| (first + f64::from(i)) * step_size)
+        .take_while(|&value| value <= max)
+        .map(|value| GridMark { value, step_size })
+        .collect()
+}
+
+/// The next number of the form 1, 2 or 5 times a power of 10.
+fn round_step(min_step: f64) -> f64 {
+    let power = 10_f64.powf(min_step.log10().floor());
+    let factor = [1.0, 2.0, 5.0]
+        .into_iter()
+        .find(|factor| factor * power >= min_step)
+        .unwrap_or(10.0);
+    factor * power
+}
+
 /// A number with about 6 significant digits.
 fn number(value: f64) -> String {
     let size = value.abs();
@@ -323,6 +347,23 @@ fn number(value: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_lines_are_on_round_numbers() {
+        let values = |min, max| -> Vec<f64> {
+            let input = GridInput {
+                bounds: (min, max),
+                base_step_size: 1.0,
+            };
+            grid(input).iter().map(|mark| mark.value).collect()
+        };
+        assert_eq!(
+            values(8_000.0, 147_000.0),
+            [20e3, 40e3, 60e3, 80e3, 100e3, 120e3, 140e3]
+        );
+        assert_eq!(values(-1.0, 1.0), [-1.0, -0.5, 0.0, 0.5, 1.0]);
+        assert_eq!(values(0.0, 8.0).len(), 9);
+    }
 
     #[test]
     fn numbers_keep_their_important_digits() {
