@@ -105,7 +105,6 @@ impl App {
     }
 
     fn training(&mut self, ui: &mut Ui) {
-        ui.heading("Training");
         Grid::new("training").num_columns(2).show(ui, |ui| {
             ui.label("Learning rate");
             ui.add(
@@ -140,7 +139,6 @@ impl App {
     }
 
     fn result(&self, ui: &mut Ui) {
-        ui.heading("Result");
         let state = &self.state;
         let mut rows = Vec::new();
         // Before training, all thetas are 0.
@@ -164,7 +162,6 @@ impl App {
     }
 
     fn prediction(&mut self, ui: &mut Ui) {
-        ui.heading("Prediction");
         let State {
             x_columns, inputs, ..
         } = &mut self.state;
@@ -198,7 +195,6 @@ impl App {
     }
 
     fn files(&mut self, ui: &mut Ui) {
-        ui.heading("Files");
         ui.horizontal(|ui| {
             let trained = self.state.model.is_some();
             if ui.add_enabled(trained, Button::new("Save model")).clicked() {
@@ -286,16 +282,13 @@ impl App {
     fn work(&mut self, ui: &mut Ui) {
         Panel::left("controls")
             .resizable(false)
-            .exact_size(250.0)
+            .exact_size(290.0)
             .show(ui, |ui| {
                 ScrollArea::vertical().show(ui, |ui| {
-                    self.training(ui);
-                    ui.separator();
-                    self.result(ui);
-                    ui.separator();
-                    self.prediction(ui);
-                    ui.separator();
-                    self.files(ui);
+                    theme::card(ui, "Training", |ui| self.training(ui));
+                    theme::card(ui, "Result", |ui| self.result(ui));
+                    theme::card(ui, "Prediction", |ui| self.prediction(ui));
+                    theme::card(ui, "Files", |ui| self.files(ui));
                 });
             });
         CentralPanel::default().show(ui, |ui| {

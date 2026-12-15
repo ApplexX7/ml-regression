@@ -22,12 +22,15 @@ pub fn show(ui: &mut Ui, state: &mut State) {
         }
     });
     ui.add_space(16.0);
-    ui.heading("What do you predict from?");
-    choose_kind(ui, &mut state.several);
-    ui.add_space(16.0);
+    theme::card(ui, "What do you predict from?", |ui| {
+        choose_kind(ui, &mut state.several);
+    });
+    ui.add_space(8.0);
     ui.columns(2, |columns| {
-        choose_file(&mut columns[0], state);
-        paste(&mut columns[1], state);
+        theme::card(&mut columns[0], "Choose your data file", |ui| {
+            choose_file(ui, state);
+        });
+        theme::card(&mut columns[1], "Or paste your data", |ui| paste(ui, state));
     });
 }
 
@@ -46,7 +49,6 @@ pub fn choose_kind(ui: &mut Ui, several: &mut bool) {
 }
 
 fn choose_file(ui: &mut Ui, state: &mut State) {
-    ui.heading("Choose your data file");
     ui.label("Files that end with .csv, .tsv or .txt");
     ui.add_space(8.0);
 
@@ -104,7 +106,6 @@ fn choose_file(ui: &mut Ui, state: &mut State) {
 }
 
 fn paste(ui: &mut Ui, state: &mut State) {
-    ui.heading("Or paste your data");
     ui.label("One line per row. You can copy cells from a spreadsheet.");
     ui.add_space(8.0);
     let has_text = !state.pasted.trim().is_empty();

@@ -11,44 +11,49 @@ const PREVIEW_ROWS: usize = 10;
 
 pub fn show(ui: &mut Ui, state: &mut State) {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        ui.add_space(16.0);
-        ui.heading("What do you want to predict?");
-        choose_kind(ui, &mut state.several);
-        ui.add_space(16.0);
-        ui.label("Choose the columns to use. You can also change their names.");
         ui.add_space(8.0);
-        Grid::new("columns")
-            .num_columns(4)
-            .spacing([16.0, 12.0])
-            .show(ui, |ui| {
-                if !state.several {
-                    ui.strong("X");
-                    ui.label("What you know, such as km, age or size");
-                    choose(ui, "x", &mut state.table, &mut state.x_index);
-                    ui.end_row();
-                }
-                ui.strong("Y");
-                ui.label("What you want to predict, such as price");
-                choose(ui, "y", &mut state.table, &mut state.y_index);
-                ui.end_row();
-            });
-        if state.several {
-            ui.add_space(8.0);
-            choose_inputs(ui, state);
-        }
-        ui.add_space(16.0);
-
-        let problem = state.columns_problem();
-        ui.horizontal(|ui| {
-            if theme::main_button(ui, problem.is_none(), "Continue") {
-                state.use_columns();
-            }
-            if let Some(problem) = problem {
-                ui.colored_label(ui.visuals().error_fg_color, problem);
-            }
+        theme::card(ui, "What do you predict from?", |ui| {
+            choose_kind(ui, &mut state.several);
         });
-        ui.add_space(16.0);
-        preview(ui, &state.table);
+        ui.add_space(8.0);
+        theme::card(ui, "Choose the columns", |ui| choose_columns(ui, state));
+        ui.add_space(8.0);
+        theme::card(ui, "Your data", |ui| preview(ui, &state.table));
+    });
+}
+
+fn choose_columns(ui: &mut Ui, state: &mut State) {
+    ui.label("You can also change their names.");
+    ui.add_space(8.0);
+    Grid::new("columns")
+        .num_columns(4)
+        .spacing([16.0, 12.0])
+        .show(ui, |ui| {
+            if !state.several {
+                ui.strong("X");
+                ui.label("What you know, such as km, age or size");
+                choose(ui, "x", &mut state.table, &mut state.x_index);
+                ui.end_row();
+            }
+            ui.strong("Y");
+            ui.label("What you want to predict, such as price");
+            choose(ui, "y", &mut state.table, &mut state.y_index);
+            ui.end_row();
+        });
+    if state.several {
+        ui.add_space(8.0);
+        choose_inputs(ui, state);
+    }
+    ui.add_space(12.0);
+
+    let problem = state.columns_problem();
+    ui.horizontal(|ui| {
+        if theme::main_button(ui, problem.is_none(), "Continue") {
+            state.use_columns();
+        }
+        if let Some(problem) = problem {
+            ui.colored_label(ui.visuals().error_fg_color, problem);
+        }
     });
 }
 
@@ -84,7 +89,6 @@ fn choose(ui: &mut Ui, id: &str, table: &mut Table, index: &mut usize) {
 }
 
 fn preview(ui: &mut Ui, table: &Table) {
-    ui.strong("Your data");
     ScrollArea::horizontal().show(ui, |ui| {
         Grid::new("preview")
             .striped(true)

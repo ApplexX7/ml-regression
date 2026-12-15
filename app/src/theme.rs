@@ -1,7 +1,8 @@
 //! The look of the app: yellow, with a dark and a light mode.
 
 use eframe::egui::{
-    Button, Color32, Context, CornerRadius, FontId, RichText, Stroke, Style, TextStyle, Theme, Ui,
+    Button, Color32, Context, CornerRadius, FontId, Frame, RichText, Sense, Stroke, Style,
+    TextStyle, Theme, Ui,
 };
 
 const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
@@ -10,6 +11,7 @@ const INK: Color32 = Color32::from_rgb(28, 25, 14);
 
 struct Palette {
     background: Color32,
+    card: Color32,
     /// Text fields and the graph.
     field: Color32,
     button: Color32,
@@ -23,6 +25,7 @@ struct Palette {
 
 const DARK: Palette = Palette {
     background: Color32::from_rgb(20, 18, 12),
+    card: Color32::from_rgb(31, 28, 18),
     field: Color32::from_rgb(13, 12, 8),
     button: Color32::from_rgb(56, 50, 32),
     hovered: Color32::from_rgb(78, 69, 40),
@@ -34,6 +37,7 @@ const DARK: Palette = Palette {
 
 const LIGHT: Palette = Palette {
     background: Color32::from_rgb(255, 251, 235),
+    card: Color32::from_rgb(255, 254, 249),
     field: Color32::WHITE,
     button: Color32::from_rgb(253, 240, 190),
     hovered: Color32::from_rgb(252, 229, 140),
@@ -100,4 +104,34 @@ pub fn main_button(ui: &mut Ui, enabled: bool, text: &str) -> bool {
     let text = RichText::new(text).strong().color(INK);
     let button = Button::new(text).fill(YELLOW).min_size([96.0, 30.0].into());
     ui.add_enabled(enabled, button).clicked()
+}
+
+/// A title with a yellow mark.
+pub fn title(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        let (mark, _) = ui.allocate_exact_size([4.0, 18.0].into(), Sense::hover());
+        ui.painter().rect_filled(mark, 2.0, YELLOW);
+        ui.label(RichText::new(text).heading().strong());
+    });
+}
+
+/// A box with a title, as wide as possible.
+pub fn card<R>(ui: &mut Ui, text: &str, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let colors = if ui.visuals().dark_mode {
+        &DARK
+    } else {
+        &LIGHT
+    };
+    Frame::new()
+        .fill(colors.card)
+        .stroke(Stroke::new(1.0, colors.border))
+        .corner_radius(10.0)
+        .inner_margin(12.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            title(ui, text);
+            ui.add_space(4.0);
+            add_contents(ui)
+        })
+        .inner
 }
