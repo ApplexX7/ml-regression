@@ -2,7 +2,8 @@
 
 use crate::folder::name;
 use crate::state::State;
-use eframe::egui::{Button, ScrollArea, TextEdit, Ui};
+use crate::theme;
+use eframe::egui::{ScrollArea, TextEdit, Ui};
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -107,10 +108,7 @@ fn paste(ui: &mut Ui, state: &mut State) {
     ui.label("One line per row. You can copy cells from a spreadsheet.");
     ui.add_space(8.0);
     let has_text = !state.pasted.trim().is_empty();
-    if ui
-        .add_enabled(has_text, Button::new("Use this data"))
-        .clicked()
-    {
+    if theme::main_button(ui, has_text, "Use this data") {
         state.use_pasted();
     }
     ui.add_space(4.0);

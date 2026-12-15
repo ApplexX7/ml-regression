@@ -3,7 +3,8 @@
 use crate::start::choose_kind;
 use crate::state::State;
 use crate::table::Table;
-use eframe::egui::{Button, ComboBox, Grid, ScrollArea, TextEdit, Ui};
+use crate::theme;
+use eframe::egui::{ComboBox, Grid, ScrollArea, TextEdit, Ui};
 
 /// How many rows are shown, to check that the data was read correctly.
 const PREVIEW_ROWS: usize = 10;
@@ -39,10 +40,7 @@ pub fn show(ui: &mut Ui, state: &mut State) {
 
         let problem = state.columns_problem();
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(problem.is_none(), Button::new("Continue"))
-                .clicked()
-            {
+            if theme::main_button(ui, problem.is_none(), "Continue") {
                 state.use_columns();
             }
             if let Some(problem) = problem {

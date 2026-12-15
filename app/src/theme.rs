@@ -1,6 +1,8 @@
 //! The look of the app: yellow, with a dark and a light mode.
 
-use eframe::egui::{Color32, Context, CornerRadius, FontId, Stroke, Style, TextStyle, Theme};
+use eframe::egui::{
+    Button, Color32, Context, CornerRadius, FontId, RichText, Stroke, Style, TextStyle, Theme, Ui,
+};
 
 const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
 /// Text on yellow. White or gray would be hard to read there.
@@ -91,4 +93,11 @@ fn set(style: &mut Style, colors: &Palette) {
     ] {
         widget.corner_radius = CornerRadius::same(8);
     }
+}
+
+/// The main button of a screen, in yellow. Returns whether it was clicked.
+pub fn main_button(ui: &mut Ui, enabled: bool, text: &str) -> bool {
+    let text = RichText::new(text).strong().color(INK);
+    let button = Button::new(text).fill(YELLOW).min_size([96.0, 30.0].into());
+    ui.add_enabled(enabled, button).clicked()
 }

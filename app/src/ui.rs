@@ -1,7 +1,7 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
-use crate::{columns, start};
+use crate::{columns, start, theme};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, Color32, DragValue, Grid, Layout, Panel, RichText,
     ScrollArea, TextEdit, Theme, Ui, Window,
@@ -126,7 +126,7 @@ impl App {
 
         ui.horizontal(|ui| {
             let can_train = !self.state.x.is_empty() && !self.state.is_training();
-            if ui.add_enabled(can_train, Button::new("Train")).clicked() {
+            if theme::main_button(ui, can_train, "Train") {
                 self.state.train();
             }
             let can_reset = self.state.model.is_some() || self.state.is_training();
