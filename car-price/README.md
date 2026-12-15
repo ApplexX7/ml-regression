@@ -7,7 +7,24 @@ the price of a car depends on its mileage, then estimates the price of any car.
 
 ## Run it
 
-From the root of the repository:
+The dataset is not in the repository, so create one first. These are made-up
+cars, to try the programs. Run everything from the root of the repository:
+
+```sh
+cat > data.csv << 'EOF'
+km,price
+15000,9100
+32000,8300
+48000,8200
+61000,7400
+79000,7300
+95000,6500
+118000,6300
+140000,5400
+EOF
+```
+
+Then:
 
 ```sh
 cargo run --bin train
@@ -20,14 +37,9 @@ Run `train` first. The other programs use the result it saves.
 
 ## The data
 
-[`data.csv`](../data.csv) has one car per line: its mileage in km, and its
-price.
-
-```csv
-km,price
-240000,3650
-139800,3800
-```
+`data.csv` has one car per line: its mileage in km, and its price. The first
+line must be `km,price`. You can use your own cars, with at least 2 different
+mileages.
 
 `train`, `plot` and `precision` also accept another file with the same two
 columns:
@@ -37,6 +49,9 @@ cargo run --bin train -- other.csv
 ```
 
 ## The programs
+
+The results and the graph on this page come from a dataset of 24 cars, so yours
+will be different.
 
 ### `train`
 
