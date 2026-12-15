@@ -37,6 +37,8 @@ pub struct State {
     pub screen: Screen,
     /// The folder shown on the start screen.
     pub folder: Folder,
+    /// The text of the field for pasted data.
+    pub pasted: String,
     /// All the columns of the data.
     pub table: Table,
     /// Where the data comes from, such as the name of the file.
@@ -78,6 +80,7 @@ impl State {
         Self {
             screen: Screen::Start,
             folder: Folder::default(),
+            pasted: String::new(),
             table: Table::default(),
             source: String::new(),
             x_index: 0,
@@ -93,7 +96,7 @@ impl State {
             training: None,
             input: String::new(),
             message: Message {
-                text: "Choose a file to start".to_string(),
+                text: "Choose a file or paste your data to start".to_string(),
                 is_error: false,
             },
         }
@@ -115,6 +118,11 @@ impl State {
             Ok(bytes) => self.load(&String::from_utf8_lossy(&bytes), &name),
             Err(e) => self.error(format!("Cannot open {name}: {e}")),
         }
+    }
+
+    pub fn use_pasted(&mut self) {
+        let text = self.pasted.clone();
+        self.load(&text, "pasted data");
     }
 
     /// Reads the data and forgets the previous one. If the new data cannot be
@@ -404,6 +412,21 @@ mod tests {
         state.open_folder(Path::new("does-not-exist"));
         assert!(state.message.is_error);
         assert_eq!(state.folder.path, std::env::temp_dir());
+    }
+
+    #[test]
+    fn uses_pasted_data_like_a_file() {
+        let mut state = State::empty();
+        state.pasted = "km\tprice\n10\t500\n20\t400\n".to_string();
+        state.use_pasted();
+        assert_eq!(state.screen, Screen::Columns);
+        state.use_columns();
+        assert_eq!((state.x, state.y), (vec![10.0, 20.0], vec![500.0, 400.0]));
+
+        let mut empty = State::empty();
+        empty.use_pasted();
+        assert!(empty.message.is_error);
+        assert_eq!(empty.screen, Screen::Start);
     }
 
     #[test]

@@ -2,12 +2,14 @@
 
 use crate::folder::name;
 use crate::state::State;
-use eframe::egui::{ScrollArea, Ui};
+use eframe::egui::{Button, ScrollArea, TextEdit, Ui};
 use std::env;
 use std::path::{Path, PathBuf};
 
 /// In WSL, the files of Windows are here.
 const WINDOWS_FILES: &str = "/mnt/c/Users";
+
+const EXAMPLE: &str = "For example:\n\nkm, price\n15000, 9100\n32000, 8300\n48000, 8200";
 
 pub fn show(ui: &mut Ui, state: &mut State) {
     ui.add_space(16.0);
@@ -19,7 +21,10 @@ pub fn show(ui: &mut Ui, state: &mut State) {
         }
     });
     ui.add_space(16.0);
-    choose_file(ui, state);
+    ui.columns(2, |columns| {
+        choose_file(&mut columns[0], state);
+        paste(&mut columns[1], state);
+    });
 }
 
 fn choose_file(ui: &mut Ui, state: &mut State) {
@@ -78,4 +83,29 @@ fn choose_file(ui: &mut Ui, state: &mut State) {
     if let Some(path) = open_file {
         state.open_file(&path);
     }
+}
+
+fn paste(ui: &mut Ui, state: &mut State) {
+    ui.heading("Or paste your data");
+    ui.label("One line per row. You can copy cells from a spreadsheet.");
+    ui.add_space(8.0);
+    let has_text = !state.pasted.trim().is_empty();
+    if ui
+        .add_enabled(has_text, Button::new("Use this data"))
+        .clicked()
+    {
+        state.use_pasted();
+    }
+    ui.add_space(4.0);
+    ScrollArea::vertical()
+        .id_salt("pasted")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            ui.add(
+                TextEdit::multiline(&mut state.pasted)
+                    .hint_text(EXAMPLE)
+                    .desired_rows(18)
+                    .desired_width(f32::INFINITY),
+            );
+        });
 }
