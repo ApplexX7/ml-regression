@@ -147,8 +147,8 @@ pub fn read_csv(
 /// ```no_run
 /// use simple_linreg::{Trainer, read_csv_multi};
 ///
-/// let (cars, prices) = read_csv_multi("cars.csv", &["km", "age"], "price")?;
-/// let model = Trainer::new().fit_multi(&cars, &prices)?;
+/// let (budgets, sales) = read_csv_multi("campaigns.csv", &["tv", "online"], "sales")?;
+/// let model = Trainer::new().fit_multi(&budgets, &sales)?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn read_csv_multi(

@@ -49,13 +49,14 @@ impl Trainer {
     /// ```
     /// use simple_linreg::Trainer;
     ///
-    /// // Mileage and age of each car. Here, price = 9000 - 0.02 * km - 300 * age.
-    /// let cars = [[50_000.0, 3.0], [120_000.0, 8.0], [90_000.0, 5.0], [20_000.0, 6.0]];
-    /// let prices = [7_100.0, 4_200.0, 5_700.0, 6_800.0];
+    /// // Money spent on TV and online ads in each campaign.
+    /// // Here, sales = 1000 + 3 * tv + 5 * online.
+    /// let budgets = [[100.0, 50.0], [200.0, 30.0], [150.0, 80.0], [50.0, 120.0]];
+    /// let sales = [1550.0, 1750.0, 1850.0, 1750.0];
     ///
-    /// let model = Trainer::new().fit_multi(&cars, &prices)?;
-    /// let price = model.estimate(&[70_000.0, 4.0])?;
-    /// assert!((price - 6_400.0).abs() < 1e-3);
+    /// let model = Trainer::new().fit_multi(&budgets, &sales)?;
+    /// let expected = model.estimate(&[120.0, 60.0])?;
+    /// assert!((expected - 1660.0).abs() < 1e-6);
     /// # Ok::<(), simple_linreg::Error>(())
     /// ```
     ///
