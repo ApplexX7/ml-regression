@@ -1,7 +1,8 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
-use ml_regression::{Model, Plot, Trainer, csv_columns, read_csv};
+use crate::table::Table;
+use ml_regression::{Model, Plot, Trainer};
 use std::fs;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -26,16 +27,21 @@ pub struct Message {
 pub struct State {
     /// The text of the file field. It can differ from the opened file.
     pub path: String,
-    /// The file that the columns and the data come from.
-    opened: String,
-    /// Names of the columns that contain only numbers.
-    pub columns: Vec<String>,
+    /// All the columns of the data.
+    pub table: Table,
+    /// Where the data comes from, such as the name of the file.
+    pub source: String,
+    /// The chosen columns, as positions in the table.
+    pub x_index: usize,
+    pub y_index: usize,
+
     pub x_column: String,
     pub y_column: String,
     pub x: Vec<f64>,
     pub y: Vec<f64>,
-    /// Changes each time other data is loaded, so the graph can adapt its view.
+    /// Changes each time other data is used, so the graph can adapt its view.
     pub data_version: u64,
+
     pub learning_rate: f64,
     pub iterations: usize,
     /// `None` as long as the model is not trained.
@@ -60,8 +66,10 @@ impl State {
     fn empty() -> Self {
         Self {
             path: DEFAULT_DATASET.to_string(),
-            opened: String::new(),
-            columns: Vec::new(),
+            table: Table::default(),
+            source: String::new(),
+            x_index: 0,
+            y_index: 1,
             x_column: String::new(),
             y_column: String::new(),
             x: Vec::new(),
@@ -79,48 +87,58 @@ impl State {
         }
     }
 
-    /// Opens the file of the file field and chooses its first two columns.
-    /// If it cannot be used, the current data stays.
+    /// Opens the file of the file field.
     pub fn open(&mut self) {
         let path = self.path.trim().to_string();
-        let names = match csv_columns(&path) {
-            Ok(names) => names,
-            Err(e) => return self.error(format!("Cannot open {path}: {e}")),
-        };
-        // A column can be used if all its values can be read as numbers.
-        let (numbers, others): (Vec<_>, Vec<_>) = names
-            .into_iter()
-            .partition(|name| read_csv(&path, name, name).is_ok());
-        let [x, y, ..] = numbers.as_slice() else {
-            return self.error(format!(
-                "Cannot use {path}: it needs at least 2 columns that contain only numbers"
-            ));
-        };
+        self.open_file(Path::new(&path));
+    }
 
-        self.x_column = x.clone();
-        self.y_column = y.clone();
-        self.columns = numbers;
-        self.opened = path;
-        self.load_columns();
-        if !others.is_empty() && !self.message.is_error {
-            self.message.text +=
-                &format!(". Hidden columns, not only numbers: {}", others.join(", "));
+    pub fn open_file(&mut self, path: &Path) {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        let name = name.to_string_lossy().to_string();
+        match fs::read(path) {
+            // In files that are not UTF-8, the numbers can still be read.
+            Ok(bytes) => self.load(&String::from_utf8_lossy(&bytes), &name),
+            Err(e) => self.error(format!("Cannot open {name}: {e}")),
         }
     }
 
-    /// Reads the chosen columns. A model trained on other data is forgotten.
-    pub fn load_columns(&mut self) {
-        match read_csv(&self.opened, &self.x_column, &self.y_column) {
-            Ok((x, y)) => {
-                self.info(format!("Opened {}: {} rows", self.opened, x.len()));
-                self.x = x;
-                self.y = y;
-                self.data_version += 1;
-                self.model = None;
-                self.training = None;
-            }
-            Err(e) => self.error(format!("Cannot read {}: {e}", self.opened)),
+    /// Reads the data and forgets the previous one. If the new data cannot be
+    /// used, nothing changes.
+    fn load(&mut self, text: &str, source: &str) {
+        match Table::parse(text) {
+            Ok(table) => self.table = table,
+            Err(e) => return self.error(format!("Cannot use {source}: {e}")),
         }
+        self.source = source.to_string();
+        (self.x_index, self.y_index) = (0, 1);
+        (self.x, self.y) = (Vec::new(), Vec::new());
+        self.model = None;
+        self.training = None;
+        self.use_columns();
+    }
+
+    /// Uses the chosen columns. The model is forgotten if the numbers change,
+    /// but not if only the names change.
+    pub fn use_columns(&mut self) {
+        let (x, y) = (
+            &self.table.columns[self.x_index],
+            &self.table.columns[self.y_index],
+        );
+        let name = |name: &str, default: &str| match name.trim() {
+            "" => default.to_string(),
+            name => name.to_string(),
+        };
+        self.x_column = name(&x.name, "X");
+        self.y_column = name(&y.name, "Y");
+        if x.values != self.x || y.values != self.y {
+            self.x = x.values.clone();
+            self.y = y.values.clone();
+            self.data_version += 1;
+            self.model = None;
+            self.training = None;
+        }
+        self.info(format!("{} rows from {}", self.table.len(), self.source));
     }
 
     /// Starts the training in the background, so the window does not freeze.
@@ -253,15 +271,19 @@ impl State {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::{env, process};
+    use std::process;
+
+    /// y = 1 + 2x
+    const LINE: &str = "x,y\n1,3\n2,5\n4,9\n";
 
     /// A temporary file, deleted at the end of the test.
     struct TempFile(PathBuf);
 
     impl TempFile {
-        fn new(name: &str, content: &str) -> Self {
-            let path = env::temp_dir().join(format!("ml-regression-app-{}-{name}", process::id()));
-            std::fs::write(&path, content).unwrap();
+        fn new(name: &str, content: &[u8]) -> Self {
+            let name = format!("ml-regression-app-{}-{name}", process::id());
+            let path = std::env::temp_dir().join(name);
+            fs::write(&path, content).unwrap();
             Self(path)
         }
 
@@ -272,19 +294,17 @@ mod tests {
 
     impl Drop for TempFile {
         fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
+            let _ = fs::remove_file(&self.0);
         }
     }
 
-    fn open(file: &TempFile) -> State {
+    fn with_data(text: &str) -> State {
         let mut state = State::empty();
-        state.path = file.path().to_string();
-        state.open();
+        state.load(text, "test");
+        assert!(!state.message.is_error, "{}", state.message.text);
+        state.use_columns();
         state
     }
-
-    /// y = 1 + 2x
-    const LINE: &str = "x,y\n1,3\n2,5\n4,9\n";
 
     fn train(state: &mut State) {
         state.train();
@@ -295,42 +315,58 @@ mod tests {
     }
 
     #[test]
-    fn opens_a_file_and_hides_text_columns() {
-        let file = TempFile::new("open.csv", "city,size,price\nParis,30,100\nLyon,50,160\n");
-        let state = open(&file);
-        assert_eq!(state.columns, ["size", "price"]);
+    fn opens_a_file() {
+        // The é is not UTF-8, as in files from old programs.
+        let file = TempFile::new(
+            "open.csv",
+            b"cit\xe9,size,price\nParis,30,100\nLyon,50,160\n",
+        );
+        let mut state = State::empty();
+        state.open_file(&file.0);
+        assert!(!state.message.is_error);
+        state.use_columns();
         assert_eq!(
             (state.x_column.as_str(), state.y_column.as_str()),
             ("size", "price")
         );
         assert_eq!((state.x, state.y), (vec![30.0, 50.0], vec![100.0, 160.0]));
-        assert!(!state.message.is_error);
-        assert!(state.message.text.contains("2 rows") && state.message.text.contains("city"));
     }
 
     #[test]
-    fn keeps_the_data_if_another_file_cannot_be_used() {
-        let file = TempFile::new("keep.csv", "a,b\n1,2\n3,4\n");
-        let text = TempFile::new("text.csv", "name,age\nAnna,30\n");
-        let mut state = open(&file);
-        for path in ["does-not-exist.csv", text.path(), ""] {
-            state.path = path.to_string();
-            state.open();
-            assert!(state.message.is_error, "{path}");
-            assert_eq!(state.columns, ["a", "b"]);
-            assert_eq!(state.x, [1.0, 3.0]);
-        }
-        // Changing a column still uses the opened file, not the file field.
-        state.x_column = "b".to_string();
-        state.load_columns();
-        assert!(!state.message.is_error);
-        assert_eq!(state.x, [2.0, 4.0]);
+    fn keeps_the_data_if_the_new_data_cannot_be_used() {
+        let mut state = with_data(LINE);
+        train(&mut state);
+        state.open_file(Path::new("does-not-exist.csv"));
+        assert!(state.message.is_error);
+        state.load("name,age\nAnna,30\nTom,40\n", "test");
+        assert!(state.message.is_error);
+        assert_eq!(state.x, [1.0, 2.0, 4.0]);
+        assert!(state.model.is_some());
+    }
+
+    #[test]
+    fn chooses_and_renames_columns() {
+        let mut state = with_data("a,b,c\n1,2,5\n3,4,6\n");
+        train(&mut state);
+        // New names do not change the numbers, so the model stays.
+        state.table.columns[0].name = " km ".to_string();
+        state.table.columns[1].name = " ".to_string();
+        state.use_columns();
+        assert_eq!(
+            (state.x_column.as_str(), state.y_column.as_str()),
+            ("km", "Y")
+        );
+        assert!(state.model.is_some());
+        // Another column needs a new training.
+        state.y_index = 2;
+        state.use_columns();
+        assert_eq!(state.y, [5.0, 6.0]);
+        assert!(state.model.is_none());
     }
 
     #[test]
     fn trains_and_resets() {
-        let file = TempFile::new("train.csv", LINE);
-        let mut state = open(&file);
+        let mut state = with_data(LINE);
         train(&mut state);
         let model = state.model.unwrap();
         assert!((model.theta0 - 1.0).abs() < 1e-9 && (model.theta1 - 2.0).abs() < 1e-9);
@@ -340,8 +376,7 @@ mod tests {
 
     #[test]
     fn explains_why_training_failed() {
-        let file = TempFile::new("fail.csv", LINE);
-        let mut state = open(&file);
+        let mut state = with_data(LINE);
         for rate in [0.0, 100.0] {
             state.learning_rate = rate;
             train(&mut state);
@@ -355,14 +390,14 @@ mod tests {
 
     #[test]
     fn forgets_the_model_when_the_data_changes() {
-        let file = TempFile::new("forget.csv", LINE);
-        let mut state = open(&file);
+        let mut state = with_data(LINE);
         train(&mut state);
-        state.load_columns();
+        state.load(LINE, "test");
         assert!(state.model.is_none());
         // The result of a training on the old data is ignored too.
+        state.use_columns();
         state.train();
-        state.load_columns();
+        state.load(LINE, "test");
         assert!(!state.is_training());
         state.update();
         assert!(state.model.is_none());
@@ -370,8 +405,7 @@ mod tests {
 
     #[test]
     fn measures_precision_only_after_training() {
-        let file = TempFile::new("precision.csv", LINE);
-        let mut state = open(&file);
+        let mut state = with_data(LINE);
         assert_eq!((state.r_squared(), state.typical_error()), (None, None));
         train(&mut state);
         assert!(state.r_squared().unwrap() > 0.999_999);
@@ -380,8 +414,7 @@ mod tests {
 
     #[test]
     fn the_line_goes_from_the_lowest_to_the_highest_x() {
-        let file = TempFile::new("line.csv", "x,y\n4,0\n1,0\n2,0\n");
-        let mut state = open(&file);
+        let mut state = with_data("x,y\n4,0\n1,0\n2,0\n");
         assert_eq!(state.line(), None);
         state.model = Some(Model {
             theta0: 1.0,
@@ -408,7 +441,7 @@ mod tests {
 
     #[test]
     fn saves_and_loads_the_model() {
-        let file = TempFile::new("model.csv", "");
+        let file = TempFile::new("model.csv", b"");
         let mut state = State::empty();
         state.save_model(file.path());
         assert!(state.message.is_error);
@@ -430,13 +463,12 @@ mod tests {
 
     #[test]
     fn exports_the_graph() {
-        let file = TempFile::new("export.csv", "size,price\n1,3\n2,5\n4,9\n");
-        let image = TempFile::new("export.svg", "");
-        let mut state = open(&file);
+        let image = TempFile::new("export.svg", b"");
+        let mut state = with_data("size,price\n1,3\n2,5\n4,9\n");
         train(&mut state);
         state.export_plot(image.path());
         assert!(!state.message.is_error);
-        let svg = std::fs::read_to_string(image.path()).unwrap();
+        let svg = fs::read_to_string(image.path()).unwrap();
         assert!(svg.contains("price by size") && svg.contains("Regression line"));
 
         let mut empty = State::empty();

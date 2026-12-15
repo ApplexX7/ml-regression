@@ -1,6 +1,7 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
 use crate::state::{PLOT_FILE, State, THETA_FILE};
+use crate::table::Table;
 use eframe::egui::{
     self, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText,
     TextEdit, Ui, Window,
@@ -60,11 +61,11 @@ impl App {
             }
 
             ui.separator();
-            let columns = self.state.columns.clone();
-            let x_changed = column_menu(ui, "X", &columns, &mut self.state.x_column);
-            let y_changed = column_menu(ui, "Y", &columns, &mut self.state.y_column);
+            let table = &self.state.table;
+            let x_changed = column_menu(ui, "X", table, &mut self.state.x_index);
+            let y_changed = column_menu(ui, "Y", table, &mut self.state.y_index);
             if x_changed || y_changed {
-                self.state.load_columns();
+                self.state.use_columns();
             }
 
             ui.separator();
@@ -302,17 +303,18 @@ impl Colors {
 }
 
 /// A menu to choose a column. Returns whether the choice changed.
-fn column_menu(ui: &mut Ui, label: &str, columns: &[String], selected: &mut String) -> bool {
-    let before = selected.clone();
+fn column_menu(ui: &mut Ui, label: &str, table: &Table, selected: &mut usize) -> bool {
+    let before = *selected;
+    let name = table.columns.get(before).map_or("", |column| &column.name);
     ui.label(label);
     ComboBox::from_id_salt(label)
-        .selected_text(selected.as_str())
+        .selected_text(name)
         .show_ui(ui, |ui| {
-            for column in columns {
-                ui.selectable_value(selected, column.clone(), column.as_str());
+            for (index, column) in table.columns.iter().enumerate() {
+                ui.selectable_value(selected, index, column.name.as_str());
             }
         });
-    *selected != before
+    *selected != before && !table.columns.is_empty()
 }
 
 /// Places 4 to 8 grid lines on round numbers, each with its value on the axis.

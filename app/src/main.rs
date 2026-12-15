@@ -1,6 +1,7 @@
 //! A window to explore linear regression on any CSV file.
 
 mod state;
+mod table;
 mod ui;
 
 use eframe::egui::ViewportBuilder;
