@@ -81,6 +81,25 @@ impl App {
         });
     }
 
+    fn result(&self, ui: &mut Ui) {
+        ui.heading("Result");
+        // Before training, both thetas are 0.
+        let model = self.state.model.unwrap_or_default();
+        let optional = |value: Option<f64>| value.map_or("-".to_string(), number);
+        Grid::new("result").num_columns(2).show(ui, |ui| {
+            for (name, value) in [
+                ("theta0", number(model.theta0)),
+                ("theta1", number(model.theta1)),
+                ("R² score", optional(self.state.r_squared())),
+                ("Typical error", optional(self.state.typical_error())),
+            ] {
+                ui.label(name);
+                ui.monospace(value);
+                ui.end_row();
+            }
+        });
+    }
+
     fn graph(&self, ui: &mut Ui) {
         let state = &self.state;
         let colors = Colors::new(ui.visuals().dark_mode);
@@ -119,6 +138,8 @@ impl eframe::App for App {
             .exact_size(250.0)
             .show(ui, |ui| {
                 self.training(ui);
+                ui.separator();
+                self.result(ui);
             });
         CentralPanel::default().show(ui, |ui| self.graph(ui));
     }
@@ -155,4 +176,31 @@ fn column_menu(ui: &mut Ui, label: &str, columns: &[String], selected: &mut Stri
             }
         });
     *selected != before
+}
+
+/// A number with about 6 significant digits.
+fn number(value: f64) -> String {
+    let size = value.abs();
+    if size == 0.0 {
+        "0".to_string()
+    } else if (1e-6..1e12).contains(&size) {
+        let decimals = (5.0 - size.log10().floor()).max(0.0) as usize;
+        format!("{value:.decimals$}")
+    } else {
+        format!("{value:.4e}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_keep_their_important_digits() {
+        assert_eq!(number(8499.59964), "8499.60");
+        assert_eq!(number(-0.021448963), "-0.0214490");
+        assert_eq!(number(1_234_567.8), "1234568");
+        assert_eq!(number(0.0), "0");
+        assert_eq!(number(1.5e-9), "1.5000e-9");
+    }
 }

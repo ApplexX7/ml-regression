@@ -160,6 +160,17 @@ impl State {
         self.info("The model is not trained".to_string());
     }
 
+    /// The R² score, if the model is trained and the score can be computed.
+    pub fn r_squared(&self) -> Option<f64> {
+        self.model?.r_squared(&self.x, &self.y).ok()
+    }
+
+    /// The square root of the mean squared error: an error in the unit of `y`.
+    pub fn typical_error(&self) -> Option<f64> {
+        let mse = self.model?.mean_squared_error(&self.x, &self.y).ok()?;
+        Some(mse.sqrt())
+    }
+
     fn info(&mut self, text: String) {
         self.message = Message {
             text,
@@ -292,5 +303,15 @@ mod tests {
         assert!(!state.is_training());
         state.update();
         assert!(state.model.is_none());
+    }
+
+    #[test]
+    fn measures_precision_only_after_training() {
+        let file = TempFile::new("precision.csv", LINE);
+        let mut state = open(&file);
+        assert_eq!((state.r_squared(), state.typical_error()), (None, None));
+        train(&mut state);
+        assert!(state.r_squared().unwrap() > 0.999_999);
+        assert!(state.typical_error().unwrap() < 1e-6);
     }
 }
