@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+Linear regression with several inputs. Code written for 0.1.0 works unchanged.
+
+- `Trainer::fit_multi` and `MultiModel`: training, estimates, mean squared
+  error and R² score
+- `Error`: new variants `InputCountMismatch`, `NoInputs` and `ConstantInput`
+- `csv` feature: `read_csv_multi`, `MultiModel::save` and `MultiModel::load`
+
 ## 0.1.0
 
 First release.
