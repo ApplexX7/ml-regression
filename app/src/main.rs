@@ -5,6 +5,7 @@ mod folder;
 mod start;
 mod state;
 mod table;
+mod theme;
 mod ui;
 
 use eframe::egui::ViewportBuilder;
@@ -19,6 +20,9 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "ML Regression",
         options,
-        Box::new(|_| Ok(Box::new(ui::App::new()))),
+        Box::new(|context| {
+            theme::apply(&context.egui_ctx);
+            Ok(Box::new(ui::App::new()))
+        }),
     )
 }
