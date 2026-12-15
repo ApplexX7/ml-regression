@@ -48,21 +48,24 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 use simple_linreg::{Error, Trainer};
 
 fn main() -> Result<(), Error> {
-    // Mileage and age of each car.
-    let cars = [[50_000.0, 3.0], [120_000.0, 8.0], [90_000.0, 5.0], [20_000.0, 6.0]];
-    let prices = [7_100.0, 4_200.0, 5_700.0, 6_800.0];
+    // Money spent on TV and online ads in each campaign.
+    let budgets = [[100.0, 50.0], [200.0, 30.0], [150.0, 80.0], [50.0, 120.0]];
+    let sales = [1550.0, 1750.0, 1850.0, 1750.0];
 
-    let model = Trainer::new().fit_multi(&cars, &prices)?;
+    let model = Trainer::new().fit_multi(&budgets, &sales)?;
 
-    println!("{}", model.estimate(&[70_000.0, 4.0])?);
-    println!("{}", model.r_squared(&cars, &prices)?);
+    // Expected sales of a new campaign.
+    println!("{}", model.estimate(&[120.0, 60.0])?);
+    // Extra sales for each 1 spent on TV ads, then on online ads.
+    println!("{:?}", model.thetas);
+    println!("{}", model.r_squared(&budgets, &sales)?);
     Ok(())
 }
 ```
 
 It returns a `MultiModel`, with the same scores as `Model`. With the `csv`
-feature, `read_csv_multi("cars.csv", &["km", "age"], "price")` reads the rows
-from a file.
+feature, `read_csv_multi("campaigns.csv", &["tv", "online"], "sales")` reads
+the rows from a file.
 
 If two inputs are almost proportional to each other, training needs many more
 iterations, and their separate thetas mean little.
