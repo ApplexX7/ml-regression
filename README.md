@@ -1,6 +1,7 @@
 # simple-linreg
 
-Simple linear regression (one feature) in Rust, trained with gradient descent.
+Linear regression in Rust with one or several inputs, trained with gradient
+descent.
 It has no dependencies by default.
 
 ## Install
@@ -38,6 +39,33 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 | `Model::estimate(x)` | `theta0 + (theta1 * x)` |
 | `Model::mean_squared_error(&x, &y)` | Average squared error, 0 is a perfect fit |
 | `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
+
+## Several inputs
+
+`fit_multi` takes one row of inputs per data point:
+
+```rust
+use simple_linreg::{Error, Trainer};
+
+fn main() -> Result<(), Error> {
+    // Mileage and age of each car.
+    let cars = [[50_000.0, 3.0], [120_000.0, 8.0], [90_000.0, 5.0], [20_000.0, 6.0]];
+    let prices = [7_100.0, 4_200.0, 5_700.0, 6_800.0];
+
+    let model = Trainer::new().fit_multi(&cars, &prices)?;
+
+    println!("{}", model.estimate(&[70_000.0, 4.0])?);
+    println!("{}", model.r_squared(&cars, &prices)?);
+    Ok(())
+}
+```
+
+It returns a `MultiModel`, with the same scores as `Model`. With the `csv`
+feature, `read_csv_multi("cars.csv", &["km", "age"], "price")` reads the rows
+from a file.
+
+If two inputs are almost proportional to each other, training needs many more
+iterations, and their separate thetas mean little.
 
 ## Optional features
 
