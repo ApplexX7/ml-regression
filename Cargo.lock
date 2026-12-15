@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "car-price"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "ml-regression",
 ]
@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "ml-regression"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "csv",
  "plotters",
@@ -1605,7 +1605,7 @@ dependencies = [
 
 [[package]]
 name = "ml-regression-app"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "csv",
  "eframe",
