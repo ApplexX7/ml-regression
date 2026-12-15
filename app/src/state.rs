@@ -9,6 +9,9 @@ use std::thread;
 /// Opened automatically if it exists.
 const DEFAULT_DATASET: &str = "data.csv";
 
+/// Where the model is saved. The car price programs use the same file.
+pub const THETA_FILE: &str = "theta.csv";
+
 /// The text in the bar at the bottom of the window.
 #[derive(Default)]
 pub struct Message {
@@ -190,6 +193,27 @@ impl State {
         (x.is_finite() && y.is_finite()).then_some([x, y])
     }
 
+    pub fn save_model(&mut self, path: &str) {
+        let Some(model) = self.model else {
+            return self.error("Train the model before saving it".to_string());
+        };
+        match model.save(path) {
+            Ok(()) => self.info(format!("Model saved to {path}")),
+            Err(e) => self.error(format!("Cannot save {path}: {e}")),
+        }
+    }
+
+    pub fn load_model(&mut self, path: &str) {
+        match Model::load(path) {
+            Ok(model) => {
+                self.model = Some(model);
+                self.training = None;
+                self.info(format!("Model loaded from {path}"));
+            }
+            Err(e) => self.error(format!("Cannot load {path}: {e}")),
+        }
+    }
+
     fn info(&mut self, text: String) {
         self.message = Message {
             text,
@@ -360,5 +384,27 @@ mod tests {
             state.input = input.to_string();
             assert_eq!(state.prediction(), None, "{input}");
         }
+    }
+
+    #[test]
+    fn saves_and_loads_the_model() {
+        let file = TempFile::new("model.csv", "");
+        let mut state = State::empty();
+        state.save_model(file.path());
+        assert!(state.message.is_error);
+
+        let model = Model {
+            theta0: 1.5,
+            theta1: -0.1,
+        };
+        state.model = Some(model);
+        state.save_model(file.path());
+        state.reset();
+        state.load_model(file.path());
+        assert_eq!(state.model, Some(model));
+
+        state.load_model("does-not-exist.csv");
+        assert!(state.message.is_error);
+        assert_eq!(state.model, Some(model));
     }
 }

@@ -1,6 +1,6 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
-use crate::state::State;
+use crate::state::{State, THETA_FILE};
 use eframe::egui::{
     self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText, TextEdit, Ui,
 };
@@ -119,6 +119,19 @@ impl App {
         }
     }
 
+    fn files(&mut self, ui: &mut Ui) {
+        ui.heading("Files");
+        ui.horizontal(|ui| {
+            let trained = self.state.model.is_some();
+            if ui.add_enabled(trained, Button::new("Save model")).clicked() {
+                self.state.save_model(THETA_FILE);
+            }
+            if ui.button("Load model").clicked() {
+                self.state.load_model(THETA_FILE);
+            }
+        });
+    }
+
     fn graph(&self, ui: &mut Ui) {
         let state = &self.state;
         let colors = Colors::new(ui.visuals().dark_mode);
@@ -178,6 +191,8 @@ impl eframe::App for App {
                 self.result(ui);
                 ui.separator();
                 self.prediction(ui);
+                ui.separator();
+                self.files(ui);
             });
         CentralPanel::default().show(ui, |ui| self.graph(ui));
     }
