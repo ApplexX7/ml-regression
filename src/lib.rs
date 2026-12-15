@@ -70,7 +70,7 @@ impl Model {
     }
 }
 
-/// Trains a [`Model`] with gradient descent.
+/// Trains a [`Model`] or a [`MultiModel`] with gradient descent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trainer {
     learning_rate: f64,
@@ -118,9 +118,7 @@ impl Trainer {
     /// All iterations are always run; there is no convergence check.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
         check_data(x, y)?;
-        if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 {
-            return Err(Error::InvalidLearningRate);
-        }
+        self.check_learning_rate()?;
 
         let Standardized { values, mean, std } = standardize(x).ok_or(Error::ConstantX)?;
 
@@ -137,6 +135,14 @@ impl Trainer {
             return Err(Error::Diverged);
         }
         Ok(Model { theta0, theta1 })
+    }
+
+    fn check_learning_rate(&self) -> Result<(), Error> {
+        if self.learning_rate.is_finite() && self.learning_rate > 0.0 {
+            Ok(())
+        } else {
+            Err(Error::InvalidLearningRate)
+        }
     }
 }
 

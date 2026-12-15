@@ -25,6 +25,12 @@ pub enum Error {
     NonFiniteInput,
     /// All `x` values are identical, so no line can be fitted.
     ConstantX,
+    /// An input has the same value in every row, so its effect cannot be
+    /// learned.
+    ConstantInput {
+        /// Position of the input in the rows, starting at 0.
+        index: usize,
+    },
     /// All `y` values are identical, so R² is undefined.
     ConstantY,
     /// The learning rate is not a finite number greater than 0.
@@ -49,6 +55,12 @@ impl fmt::Display for Error {
             Error::NotEnoughData => write!(f, "at least 2 data points are needed"),
             Error::NonFiniteInput => write!(f, "x and y must not contain NaN or infinite values"),
             Error::ConstantX => write!(f, "all x values are identical, no line can be fitted"),
+            Error::ConstantInput { index } => {
+                write!(
+                    f,
+                    "input {index} (counting from 0) has the same value in every row"
+                )
+            }
             Error::ConstantY => write!(f, "all y values are identical, R² is undefined"),
             Error::InvalidLearningRate => write!(
                 f,

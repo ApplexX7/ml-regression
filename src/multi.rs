@@ -1,4 +1,4 @@
-use crate::Error;
+use crate::{Error, Standardized, Trainer, standardize};
 
 /// A model with several inputs:
 /// `y = theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...`
@@ -26,9 +26,128 @@ impl MultiModel {
     }
 }
 
+impl Trainer {
+    /// Fits a model with several inputs: `x[i]` is the row of inputs that
+    /// goes with `y[i]`.
+    ///
+    /// ```
+    /// use simple_linreg::Trainer;
+    ///
+    /// // Mileage and age of each car. Here, price = 9000 - 0.02 * km - 300 * age.
+    /// let cars = [[50_000.0, 3.0], [120_000.0, 8.0], [90_000.0, 5.0], [20_000.0, 6.0]];
+    /// let prices = [7_100.0, 4_200.0, 5_700.0, 6_800.0];
+    ///
+    /// let model = Trainer::new().fit_multi(&cars, &prices)?;
+    /// let price = model.estimate(&[70_000.0, 4.0])?;
+    /// assert!((price - 6_400.0).abs() < 1e-3);
+    /// # Ok::<(), simple_linreg::Error>(())
+    /// ```
+    ///
+    /// Each input is standardized during training, like in [`Trainer::fit`].
+    ///
+    /// If two inputs are almost proportional to each other, such as a distance
+    /// in km and in miles, their separate effects are hard to tell apart:
+    /// training needs many more iterations, and the thetas of these inputs
+    /// mean little on their own.
+    pub fn fit_multi<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<MultiModel, Error> {
+        self.check_learning_rate()?;
+
+        let inputs = x[0].as_ref().len();
+        let columns = (0..inputs)
+            .map(|index| {
+                let column: Vec<f64> = x.iter().map(|row| row.as_ref()[index]).collect();
+                standardize(&column).ok_or(Error::ConstantInput { index })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let mut model = MultiModel {
+            theta0: 0.0,
+            thetas: vec![0.0; inputs],
+        };
+        for _ in 0..self.iterations {
+            gradient_step(&mut model, &columns, y, self.learning_rate);
+        }
+
+        // Undo the scaling, as in `Trainer::fit` but for each input.
+        for (theta, column) in model.thetas.iter_mut().zip(&columns) {
+            *theta /= column.std;
+            model.theta0 -= *theta * column.mean;
+        }
+        if !model.theta0.is_finite() || model.thetas.iter().any(|t| !t.is_finite()) {
+            return Err(Error::Diverged);
+        }
+        Ok(model)
+    }
+}
+
+/// One step of gradient descent over the whole dataset.
+fn gradient_step(model: &mut MultiModel, columns: &[Standardized], y: &[f64], learning_rate: f64) {
+    let m = y.len() as f64;
+
+    // All errors are computed first, with the old thetas, so the thetas are
+    // updated simultaneously.
+    let mut errors: Vec<f64> = y.iter().map(|y| model.theta0 - y).collect();
+    for (theta, column) in model.thetas.iter().zip(columns) {
+        for (error, x) in errors.iter_mut().zip(&column.values) {
+            *error += theta * x;
+        }
+    }
+
+    model.theta0 -= learning_rate * (1.0 / m) * errors.iter().sum::<f64>();
+    for (theta, column) in model.thetas.iter_mut().zip(columns) {
+        let sum: f64 = errors
+            .iter()
+            .zip(&column.values)
+            .map(|(error, x)| error * x)
+            .sum();
+        *theta -= learning_rate * (1.0 / m) * sum;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ROWS: [[f64; 2]; 5] = [
+        [50_000.0, 3.0],
+        [120_000.0, 8.0],
+        [90_000.0, 5.0],
+        [20_000.0, 6.0],
+        [200_000.0, 7.0],
+    ];
+
+    #[test]
+    fn recovers_known_thetas_on_different_scales() {
+        let y = ROWS.map(|[km, age]| 9000.0 - 0.02 * km - 300.0 * age);
+        let model = Trainer::new().fit_multi(&ROWS, &y).unwrap();
+        assert!((model.theta0 - 9000.0).abs() < 1e-3);
+        assert!((model.thetas[0] + 0.02).abs() < 1e-6);
+        assert!((model.thetas[1] + 300.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn gives_the_same_line_as_fit_with_one_input() {
+        let x = [1.0, 2.0, 4.0, 7.0];
+        let y = [3.0, 4.0, 9.0, 12.0];
+        let single = Trainer::new().fit(&x, &y).unwrap();
+        let multi = Trainer::new().fit_multi(&x.map(|v| [v]), &y).unwrap();
+        assert!((single.theta0 - multi.theta0).abs() < 1e-9);
+        assert!((single.theta1 - multi.thetas[0]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rejects_a_constant_input() {
+        let rows = [[1.0, 5.0], [2.0, 5.0]];
+        let result = Trainer::new().fit_multi(&rows, &[1.0, 2.0]);
+        assert_eq!(result, Err(Error::ConstantInput { index: 1 }));
+    }
+
+    #[test]
+    fn reports_divergence() {
+        let y = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let result = Trainer::new().learning_rate(100.0).fit_multi(&ROWS, &y);
+        assert_eq!(result, Err(Error::Diverged));
+    }
 
     #[test]
     fn estimates_with_every_input() {
