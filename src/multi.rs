@@ -50,9 +50,9 @@ impl Trainer {
     /// training needs many more iterations, and the thetas of these inputs
     /// mean little on their own.
     pub fn fit_multi<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<MultiModel, Error> {
+        let inputs = check_rows(x, y)?;
         self.check_learning_rate()?;
 
-        let inputs = x[0].as_ref().len();
         let columns = (0..inputs)
             .map(|index| {
                 let column: Vec<f64> = x.iter().map(|row| row.as_ref()[index]).collect();
@@ -78,6 +78,37 @@ impl Trainer {
         }
         Ok(model)
     }
+}
+
+/// Checks the data and returns the number of inputs.
+fn check_rows<R: AsRef<[f64]>>(x: &[R], y: &[f64]) -> Result<usize, Error> {
+    if x.len() != y.len() {
+        return Err(Error::LengthMismatch {
+            x: x.len(),
+            y: y.len(),
+        });
+    }
+    if x.len() < 2 {
+        return Err(Error::NotEnoughData);
+    }
+    let expected = x[0].as_ref().len();
+    if expected == 0 {
+        return Err(Error::NoInputs);
+    }
+    for row in x {
+        let found = row.as_ref().len();
+        if found != expected {
+            return Err(Error::InputCountMismatch { expected, found });
+        }
+    }
+    if x.iter()
+        .flat_map(|row| row.as_ref())
+        .chain(y)
+        .any(|v| !v.is_finite())
+    {
+        return Err(Error::NonFiniteInput);
+    }
+    Ok(expected)
 }
 
 /// One step of gradient descent over the whole dataset.
@@ -133,6 +164,32 @@ mod tests {
         let multi = Trainer::new().fit_multi(&x.map(|v| [v]), &y).unwrap();
         assert!((single.theta0 - multi.theta0).abs() < 1e-9);
         assert!((single.theta1 - multi.thetas[0]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rejects_unusable_rows() {
+        let fit = |x: &[Vec<f64>], y: &[f64]| Trainer::new().fit_multi(x, y).unwrap_err();
+        assert_eq!(fit(&[], &[]), Error::NotEnoughData);
+        assert_eq!(
+            fit(&[vec![1.0], vec![2.0]], &[1.0]),
+            Error::LengthMismatch { x: 2, y: 1 }
+        );
+        assert_eq!(fit(&[vec![], vec![]], &[1.0, 2.0]), Error::NoInputs);
+        assert_eq!(
+            fit(&[vec![1.0, 2.0], vec![3.0]], &[1.0, 2.0]),
+            Error::InputCountMismatch {
+                expected: 2,
+                found: 1
+            }
+        );
+        assert_eq!(
+            fit(&[vec![1.0], vec![f64::NAN]], &[1.0, 2.0]),
+            Error::NonFiniteInput
+        );
+        assert_eq!(
+            fit(&[vec![1.0], vec![2.0]], &[1.0, f64::INFINITY]),
+            Error::NonFiniteInput
+        );
     }
 
     #[test]

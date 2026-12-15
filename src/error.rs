@@ -19,6 +19,8 @@ pub enum Error {
         /// Number of inputs found.
         found: usize,
     },
+    /// The rows are empty: there are no inputs to learn from.
+    NoInputs,
     /// There are fewer than 2 data points.
     NotEnoughData,
     /// `x` or `y` contains NaN or an infinite value.
@@ -52,6 +54,7 @@ impl fmt::Display for Error {
             Error::InputCountMismatch { expected, found } => {
                 write!(f, "expected {expected} inputs, got {found}")
             }
+            Error::NoInputs => write!(f, "each row needs at least 1 input"),
             Error::NotEnoughData => write!(f, "at least 2 data points are needed"),
             Error::NonFiniteInput => write!(f, "x and y must not contain NaN or infinite values"),
             Error::ConstantX => write!(f, "all x values are identical, no line can be fitted"),
