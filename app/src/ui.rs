@@ -1,6 +1,6 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
-use crate::state::{State, THETA_FILE};
+use crate::state::{PLOT_FILE, State, THETA_FILE};
 use eframe::egui::{
     self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText, TextEdit, Ui,
 };
@@ -130,6 +130,13 @@ impl App {
                 self.state.load_model(THETA_FILE);
             }
         });
+        let has_data = !self.state.x.is_empty();
+        if ui
+            .add_enabled(has_data, Button::new("Export graph as SVG"))
+            .clicked()
+        {
+            self.state.export_plot(PLOT_FILE);
+        }
     }
 
     fn graph(&self, ui: &mut Ui) {

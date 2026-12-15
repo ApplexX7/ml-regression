@@ -1,7 +1,8 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
-use ml_regression::{Model, Trainer, csv_columns, read_csv};
+use ml_regression::{Model, Plot, Trainer, csv_columns, read_csv};
+use std::fs;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
@@ -11,6 +12,9 @@ const DEFAULT_DATASET: &str = "data.csv";
 
 /// Where the model is saved. The car price programs use the same file.
 pub const THETA_FILE: &str = "theta.csv";
+
+/// Where the graph is exported.
+pub const PLOT_FILE: &str = "plot.svg";
 
 /// The text in the bar at the bottom of the window.
 #[derive(Default)]
@@ -214,6 +218,22 @@ impl State {
         }
     }
 
+    /// Saves the graph as an image, with the line if the model is trained.
+    pub fn export_plot(&mut self, path: &str) {
+        let svg = Plot::new()
+            .title(format!("{} by {}", self.y_column, self.x_column))
+            .x_label(&self.x_column)
+            .y_label(&self.y_column)
+            .to_svg(&self.x, &self.y, self.model.as_ref());
+        let result = svg
+            .map_err(|e| e.to_string())
+            .and_then(|svg| fs::write(path, svg).map_err(|e| e.to_string()));
+        match result {
+            Ok(()) => self.info(format!("Graph exported to {path}")),
+            Err(e) => self.error(format!("Cannot export {path}: {e}")),
+        }
+    }
+
     fn info(&mut self, text: String) {
         self.message = Message {
             text,
@@ -406,5 +426,21 @@ mod tests {
         state.load_model("does-not-exist.csv");
         assert!(state.message.is_error);
         assert_eq!(state.model, Some(model));
+    }
+
+    #[test]
+    fn exports_the_graph() {
+        let file = TempFile::new("export.csv", "size,price\n1,3\n2,5\n4,9\n");
+        let image = TempFile::new("export.svg", "");
+        let mut state = open(&file);
+        train(&mut state);
+        state.export_plot(image.path());
+        assert!(!state.message.is_error);
+        let svg = std::fs::read_to_string(image.path()).unwrap();
+        assert!(svg.contains("price by size") && svg.contains("Regression line"));
+
+        let mut empty = State::empty();
+        empty.export_plot(image.path());
+        assert!(empty.message.is_error);
     }
 }
