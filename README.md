@@ -7,9 +7,12 @@ It has no dependencies by default.
 New here? Start with the [car price example](car-price/README.md), or try the
 [app](#app) without writing code.
 
-## What's new in 1.4.0
+## What's new in 1.4.1
 
-The app is now made for people who do not write code:
+The app has a new yellow design, in dark and light mode. The main button of each
+screen is yellow, so it is easy to see what to press next.
+
+Since 1.4.0, the app is made for people who do not write code:
 
 - One input or several: predict a price from the km only, or from the km, the age
   and the power together
