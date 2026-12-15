@@ -1,7 +1,7 @@
 # ML Regression app
 
-A window to try linear regression on your own data, without writing code. It is
-built with [`ml-regression`](../README.md).
+A window to learn from your own data and make predictions, without writing
+code. It is built with [`ml-regression`](../README.md).
 
 ![The app, with the data, the regression line and a prediction](screenshot.png)
 
@@ -16,14 +16,24 @@ cargo run -p ml-regression-app
 The first build takes a while, because the window library is large. The app has
 been tested on Ubuntu, in WSL.
 
-A help window opens at the start. The Help button shows it again.
+The buttons at the top right work on every screen: Help explains each step, and
+the other one changes between light and dark mode.
 
 ## Use it
 
-### 1. Open your data
+### 1. Choose your data
 
-Type the path of a CSV file and press Open. The first line of the file must
-contain the names of the columns:
+![The start screen](start.png)
+
+Choose a file on the left, or paste your data on the right and press Use this
+data. Both work the same way.
+
+- **Files**: click a folder to open it, or a file to use it. In WSL, the Windows
+  files button opens the files of Windows.
+- **Pasted data**: type it, or copy it from another program, such as cells from
+  a spreadsheet.
+
+The data needs at least 2 columns of numbers and 2 rows:
 
 ```csv
 size,price
@@ -32,14 +42,20 @@ size,price
 80,250
 ```
 
-Then choose the columns: X is the number you know, Y is the number to predict.
-Columns that do not contain only numbers are not offered, and the bar at the
-bottom names them.
+- The first line can contain the names of the columns, or data.
+- Values can be separated by commas, semicolons, tabs or spaces.
+- Write decimals with a point, such as `1234.5`.
+- Columns with other text are hidden, and the bar at the bottom says why.
 
-If there is a `data.csv` in the folder where you start the app, it is opened
-automatically.
+### 2. Choose X and Y
 
-### 2. Train
+![The screen to choose and name the columns](columns.png)
+
+X is the number you know, such as km or age. Y is the number to predict, such as
+price. You can change their names. Check the table to see that your data was read
+correctly, then press Continue.
+
+### 3. Train
 
 Press Train to find the line that is closest to the data.
 
@@ -50,7 +66,7 @@ Press Train to find the line that is closest to the data.
 Training runs in the background, so the window stays usable. Reset forgets the
 result.
 
-### 3. Check the result
+### 4. Check the result
 
 | Value | Meaning |
 | --- | --- |
@@ -59,10 +75,15 @@ result.
 | R² score | How well the line fits: 1 is perfect, 0 is no better than the average |
 | Typical error | How far the estimates usually are from the data, in the unit of Y |
 
-### 4. Predict
+### 5. Predict
 
 Type a value of X. The estimated Y appears while you type, and as a diamond on
 the graph. Estimates far away from your data are less reliable.
+
+### Use other data
+
+New data goes back to the first screen, and Columns to the second one. Changing
+only the names keeps the trained model.
 
 ### The graph
 
@@ -92,4 +113,8 @@ The app works with one input. For several inputs, use
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Opens the window |
 | [`src/state.rs`](src/state.rs) | The data, the model and the actions, with their tests |
-| [`src/ui.rs`](src/ui.rs) | What is on the screen |
+| [`src/table.rs`](src/table.rs) | Turns text into columns of numbers |
+| [`src/folder.rs`](src/folder.rs) | Lists the data files of a folder |
+| [`src/start.rs`](src/start.rs) | The screen to choose the data |
+| [`src/columns.rs`](src/columns.rs) | The screen to choose X and Y |
+| [`src/ui.rs`](src/ui.rs) | The screen to train and predict, the top bar and the help |
