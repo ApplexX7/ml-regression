@@ -233,13 +233,14 @@ impl App {
             .y_axis_label(state.y_column.as_str())
             .x_grid_spacer(grid)
             .y_grid_spacer(grid)
+            .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
             .legend(Legend::default())
             .show(ui, |plot| {
                 plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
                 if let Some(line) = line {
                     plot.line(
                         Line::new("Regression line", line.to_vec())
-                            .width(2.0)
+                            .width(3.0)
                             .color(colors.line),
                     );
                 }
@@ -269,12 +270,13 @@ impl App {
             .y_axis_label(format!("Estimated {}", state.y_column))
             .x_grid_spacer(grid)
             .y_grid_spacer(grid)
+            .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
             .legend(Legend::default().position(Corner::LeftTop))
             .show(ui, |plot| {
                 plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
                 plot.line(
                     Line::new("Perfect estimate", line.to_vec())
-                        .width(2.0)
+                        .width(3.0)
                         .color(colors.line),
                 );
             });
@@ -371,13 +373,13 @@ impl Colors {
         if dark_mode {
             Self {
                 data: Color32::from_rgb(51, 140, 237),
-                line: Color32::from_rgb(231, 102, 36),
+                line: Color32::from_rgb(250, 204, 21),
                 prediction: Color32::from_rgb(0, 168, 136),
             }
         } else {
             Self {
                 data: Color32::from_rgb(37, 125, 224),
-                line: Color32::from_rgb(244, 114, 48),
+                line: Color32::from_rgb(217, 145, 0),
                 prediction: Color32::from_rgb(0, 184, 148),
             }
         }
