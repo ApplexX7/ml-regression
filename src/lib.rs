@@ -12,6 +12,11 @@
 //! assert!(model.r_squared(&x, &y)? > 0.999);
 //! # Ok::<(), simple_linreg::Error>(())
 //! ```
+//!
+//! # Optional features
+//!
+//! - `csv`: reads datasets from CSV files, saves and loads trained models
+//! - `plot`: draws the data and the regression line as an SVG image
 
 #![warn(missing_docs)]
 

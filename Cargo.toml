@@ -10,6 +10,9 @@ categories = ["mathematics", "science"]
 # Only the library is published, not the car-price programs.
 include = ["/src/*.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 # Draws the data and the regression line as an SVG image.
 plot = ["dep:plotters"]
