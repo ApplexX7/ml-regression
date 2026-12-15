@@ -1,10 +1,10 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
-use crate::state::{PLOT_FILE, State, THETA_FILE};
-use crate::table::Table;
+use crate::columns;
+use crate::state::{PLOT_FILE, Screen, State, THETA_FILE};
 use eframe::egui::{
-    self, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText,
-    TextEdit, Ui, Window,
+    self, Align2, Button, CentralPanel, Color32, DragValue, Grid, Panel, RichText, TextEdit, Ui,
+    Window,
 };
 use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
@@ -61,11 +61,14 @@ impl App {
             }
 
             ui.separator();
-            let table = &self.state.table;
-            let x_changed = column_menu(ui, "X", table, &mut self.state.x_index);
-            let y_changed = column_menu(ui, "Y", table, &mut self.state.y_index);
-            if x_changed || y_changed {
-                self.state.use_columns();
+            if self.state.screen == Screen::Work && !self.state.x.is_empty() {
+                if ui.button("Columns").clicked() {
+                    self.state.show_columns();
+                }
+                ui.label(format!(
+                    "{} by {}",
+                    self.state.y_column, self.state.x_column
+                ));
             }
 
             ui.separator();
@@ -216,6 +219,29 @@ impl App {
             });
     }
 
+    /// The screen to train, predict and see the graph.
+    fn work(&mut self, ui: &mut Ui) {
+        Panel::left("controls")
+            .resizable(false)
+            .exact_size(250.0)
+            .show(ui, |ui| {
+                self.training(ui);
+                ui.separator();
+                self.result(ui);
+                ui.separator();
+                self.prediction(ui);
+                ui.separator();
+                self.files(ui);
+            });
+        CentralPanel::default().show(ui, |ui| {
+            if self.state.x.is_empty() {
+                ui.centered_and_justified(|ui| ui.label("Open a CSV file to see its data here"));
+            } else {
+                self.graph(ui);
+            }
+        });
+    }
+
     /// The window that explains the app. It opens at the start.
     fn help(&mut self, ui: &mut Ui) {
         Window::new("Help")
@@ -254,25 +280,12 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         Panel::top("file").show(ui, |ui| self.file_bar(ui));
         Panel::bottom("message").show(ui, |ui| self.message_bar(ui));
-        Panel::left("controls")
-            .resizable(false)
-            .exact_size(250.0)
-            .show(ui, |ui| {
-                self.training(ui);
-                ui.separator();
-                self.result(ui);
-                ui.separator();
-                self.prediction(ui);
-                ui.separator();
-                self.files(ui);
-            });
-        CentralPanel::default().show(ui, |ui| {
-            if self.state.x.is_empty() {
-                ui.centered_and_justified(|ui| ui.label("Open a CSV file to see its data here"));
-            } else {
-                self.graph(ui);
+        match self.state.screen {
+            Screen::Columns => {
+                CentralPanel::default().show(ui, |ui| columns::show(ui, &mut self.state));
             }
-        });
+            Screen::Work => self.work(ui),
+        }
         self.help(ui);
     }
 }
@@ -300,21 +313,6 @@ impl Colors {
             }
         }
     }
-}
-
-/// A menu to choose a column. Returns whether the choice changed.
-fn column_menu(ui: &mut Ui, label: &str, table: &Table, selected: &mut usize) -> bool {
-    let before = *selected;
-    let name = table.columns.get(before).map_or("", |column| &column.name);
-    ui.label(label);
-    ComboBox::from_id_salt(label)
-        .selected_text(name)
-        .show_ui(ui, |ui| {
-            for (index, column) in table.columns.iter().enumerate() {
-                ui.selectable_value(selected, index, column.name.as_str());
-            }
-        });
-    *selected != before && !table.columns.is_empty()
 }
 
 /// Places 4 to 8 grid lines on round numbers, each with its value on the axis.

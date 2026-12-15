@@ -17,6 +17,14 @@ pub const THETA_FILE: &str = "theta.csv";
 /// Where the graph is exported.
 pub const PLOT_FILE: &str = "plot.svg";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    /// Choose and name X and Y.
+    Columns,
+    /// Train, predict and see the graph.
+    Work,
+}
+
 /// The text in the bar at the bottom of the window.
 #[derive(Default)]
 pub struct Message {
@@ -25,6 +33,7 @@ pub struct Message {
 }
 
 pub struct State {
+    pub screen: Screen,
     /// The text of the file field. It can differ from the opened file.
     pub path: String,
     /// All the columns of the data.
@@ -65,6 +74,7 @@ impl State {
 
     fn empty() -> Self {
         Self {
+            screen: Screen::Work,
             path: DEFAULT_DATASET.to_string(),
             table: Table::default(),
             source: String::new(),
@@ -115,7 +125,17 @@ impl State {
         (self.x, self.y) = (Vec::new(), Vec::new());
         self.model = None;
         self.training = None;
-        self.use_columns();
+        self.show_columns();
+    }
+
+    pub fn show_columns(&mut self) {
+        self.screen = Screen::Columns;
+        let mut text = format!("Read {} rows from {}", self.table.len(), self.source);
+        if !self.table.hidden.is_empty() {
+            text += ". Hidden, because they are not only numbers: ";
+            text += &self.table.hidden.join(", ");
+        }
+        self.info(text);
     }
 
     /// Uses the chosen columns. The model is forgotten if the numbers change,
@@ -138,6 +158,7 @@ impl State {
             self.model = None;
             self.training = None;
         }
+        self.screen = Screen::Work;
         self.info(format!("{} rows from {}", self.table.len(), self.source));
     }
 
@@ -324,7 +345,10 @@ mod tests {
         let mut state = State::empty();
         state.open_file(&file.0);
         assert!(!state.message.is_error);
+        assert_eq!(state.screen, Screen::Columns);
+        assert!(state.message.text.contains("2 rows") && state.message.text.contains("Paris"));
         state.use_columns();
+        assert_eq!(state.screen, Screen::Work);
         assert_eq!(
             (state.x_column.as_str(), state.y_column.as_str()),
             ("size", "price")
