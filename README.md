@@ -4,6 +4,24 @@ Linear regression in Rust with one or several inputs, trained with gradient
 descent.
 It has no dependencies by default.
 
+## What you can use it for
+
+Any data where you want to predict a number from other numbers:
+
+| Field | Inputs | Prediction |
+| --- | --- | --- |
+| Marketing | Ad budgets | Sales |
+| Real estate | Size, number of rooms | Price |
+| Education | Hours studied | Exam score |
+| Energy | Outside temperature | Electricity used |
+
+It has the limits of linear regression:
+
+- It predicts numbers, not categories such as yes or no.
+- Inputs must be numbers. Text has to be converted first, for example to 0 or 1.
+- It learns straight-line effects only. A low R² score can mean that the real
+  effect is a curve.
+
 ## Install
 
 ```sh
