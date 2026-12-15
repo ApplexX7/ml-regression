@@ -1,10 +1,10 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
-use crate::state::{PLOT_FILE, Screen, State, THETA_FILE};
+use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
 use crate::{columns, start};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, Color32, DragValue, Grid, Layout, Panel, RichText,
-    TextEdit, Theme, Ui, Window,
+    ScrollArea, TextEdit, Theme, Ui, Window,
 };
 use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
@@ -67,11 +67,11 @@ impl App {
                 }
                 let State {
                     source,
-                    x_column,
+                    x_columns,
                     y_column,
                     ..
                 } = &self.state;
-                ui.label(format!("{source}: {y_column} by {x_column}"));
+                ui.label(format!("{source}: {y_column} by {}", x_columns.join(", ")));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Help").clicked() {
@@ -135,16 +135,21 @@ impl App {
 
     fn result(&self, ui: &mut Ui) {
         ui.heading("Result");
-        // Before training, both thetas are 0.
-        let model = self.state.model.unwrap_or_default();
+        let state = &self.state;
+        let mut rows = Vec::new();
+        // Before training, all thetas are 0.
+        let theta0 = state.model.as_ref().map_or(0.0, |model| model.theta0);
+        rows.push(("theta0".to_string(), number(theta0)));
+        for (i, column) in state.x_columns.iter().enumerate() {
+            let theta = state.model.as_ref().map_or(0.0, |model| model.thetas[i]);
+            rows.push((format!("theta{} ({})", i + 1, short(column)), number(theta)));
+        }
         let optional = |value: Option<f64>| value.map_or("-".to_string(), number);
+        rows.push(("R² score".to_string(), optional(state.r_squared())));
+        rows.push(("Typical error".to_string(), optional(state.typical_error())));
+
         Grid::new("result").num_columns(2).show(ui, |ui| {
-            for (name, value) in [
-                ("theta0", number(model.theta0)),
-                ("theta1", number(model.theta1)),
-                ("R² score", optional(self.state.r_squared())),
-                ("Typical error", optional(self.state.typical_error())),
-            ] {
+            for (name, value) in rows {
                 ui.label(name);
                 ui.monospace(value);
                 ui.end_row();
@@ -154,20 +159,35 @@ impl App {
 
     fn prediction(&mut self, ui: &mut Ui) {
         ui.heading("Prediction");
-        ui.horizontal(|ui| {
-            ui.label(&self.state.x_column);
-            ui.add(TextEdit::singleline(&mut self.state.input).desired_width(120.0));
+        let State {
+            x_columns, inputs, ..
+        } = &mut self.state;
+        Grid::new("prediction").num_columns(2).show(ui, |ui| {
+            for (column, input) in x_columns.iter().zip(inputs) {
+                ui.label(short(column));
+                ui.add(TextEdit::singleline(input).desired_width(110.0));
+                ui.end_row();
+            }
         });
-        if let Some([_, y]) = self.state.prediction() {
-            let text = format!("{} = {}", self.state.y_column, number(y));
+
+        let state = &self.state;
+        let is_empty = |text: &String| text.trim().is_empty();
+        let wrong = state
+            .x_columns
+            .iter()
+            .zip(&state.inputs)
+            .find(|(_, text)| !is_empty(text) && state::number(text).is_none());
+        if let Some((column, _)) = wrong {
+            let text = format!("{} is not a number", short(column));
+            ui.colored_label(ui.visuals().error_fg_color, text);
+        } else if state.inputs.iter().any(is_empty) {
+            ui.label("Type a value in each field");
+        } else if let Some(y) = state.prediction() {
+            let text = format!("{} = {}", short(&state.y_column), number(y));
             ui.label(RichText::new(text).strong().size(18.0));
-            if self.state.model.is_none() {
+            if state.model.is_none() {
                 ui.label("Train the model to get a real estimate");
             }
-        } else if self.state.input.trim().is_empty() {
-            ui.label("Type a value to get an estimate");
-        } else {
-            ui.colored_label(ui.visuals().error_fg_color, "This is not a number");
         }
     }
 
@@ -198,14 +218,14 @@ impl App {
             .x
             .iter()
             .zip(&state.y)
-            .map(|(&x, &y)| [x, y])
+            .map(|(x, &y)| [x[0], y])
             .collect();
         let line = state.line();
-        let prediction = state.prediction().filter(|_| state.model.is_some());
+        let prediction = state.predicted_point();
 
         // A new name for each dataset makes the graph fit the new data.
         Plot::new(format!("graph {}", state.data_version))
-            .x_axis_label(state.x_column.as_str())
+            .x_axis_label(state.x_columns.join(", "))
             .y_axis_label(state.y_column.as_str())
             .x_grid_spacer(grid)
             .y_grid_spacer(grid)
@@ -236,13 +256,15 @@ impl App {
             .resizable(false)
             .exact_size(250.0)
             .show(ui, |ui| {
-                self.training(ui);
-                ui.separator();
-                self.result(ui);
-                ui.separator();
-                self.prediction(ui);
-                ui.separator();
-                self.files(ui);
+                ScrollArea::vertical().show(ui, |ui| {
+                    self.training(ui);
+                    ui.separator();
+                    self.result(ui);
+                    ui.separator();
+                    self.prediction(ui);
+                    ui.separator();
+                    self.files(ui);
+                });
             });
         CentralPanel::default().show(ui, |ui| self.graph(ui));
     }
@@ -345,6 +367,15 @@ fn round_step(min_step: f64) -> f64 {
     factor * power
 }
 
+/// A column name that fits in the panel.
+fn short(name: &str) -> String {
+    if name.chars().count() <= 14 {
+        return name.to_string();
+    }
+    let start: String = name.chars().take(13).collect();
+    format!("{start}…")
+}
+
 /// A number with about 6 significant digits.
 fn number(value: f64) -> String {
     let size = value.abs();
@@ -377,6 +408,12 @@ mod tests {
         );
         assert_eq!(values(-1.0, 1.0), [-1.0, -0.5, 0.0, 0.5, 1.0]);
         assert_eq!(values(0.0, 8.0).len(), 9);
+    }
+
+    #[test]
+    fn long_names_are_cut() {
+        assert_eq!(short("km"), "km");
+        assert_eq!(short("température extérieure"), "température e…");
     }
 
     #[test]

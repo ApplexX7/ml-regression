@@ -2,8 +2,8 @@
 //! everything can be tested without opening a window.
 
 use crate::folder::Folder;
-use crate::table::Table;
-use ml_regression::{Model, Plot, Trainer};
+use crate::table::{Column, Table};
+use ml_regression::{Error, Model, MultiModel, Plot, Trainer};
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -47,9 +47,11 @@ pub struct State {
     pub x_index: usize,
     pub y_index: usize,
 
-    pub x_column: String,
+    /// The names of the inputs.
+    pub x_columns: Vec<String>,
     pub y_column: String,
-    pub x: Vec<f64>,
+    /// The inputs of each row, in the same order as the names.
+    pub x: Vec<Vec<f64>>,
     pub y: Vec<f64>,
     /// Changes each time other data is used, so the graph can adapt its view.
     pub data_version: u64,
@@ -57,11 +59,12 @@ pub struct State {
     pub learning_rate: f64,
     pub iterations: usize,
     /// `None` as long as the model is not trained.
-    pub model: Option<Model>,
+    /// A model with one input is a straight line.
+    pub model: Option<MultiModel>,
     /// Receives the result of the training that runs in the background.
-    training: Option<Receiver<Result<Model, ml_regression::Error>>>,
-    /// The text of the prediction field.
-    pub input: String,
+    training: Option<Receiver<Result<MultiModel, Error>>>,
+    /// The texts of the prediction fields, one for each input.
+    pub inputs: Vec<String>,
     pub message: Message,
 }
 
@@ -85,7 +88,7 @@ impl State {
             source: String::new(),
             x_index: 0,
             y_index: 1,
-            x_column: String::new(),
+            x_columns: Vec::new(),
             y_column: String::new(),
             x: Vec::new(),
             y: Vec::new(),
@@ -94,7 +97,7 @@ impl State {
             iterations: 10_000,
             model: None,
             training: None,
-            input: String::new(),
+            inputs: Vec::new(),
             message: Message {
                 text: "Choose a file or paste your data to start".to_string(),
                 is_error: false,
@@ -158,18 +161,22 @@ impl State {
     /// Uses the chosen columns. The model is forgotten if the numbers change,
     /// but not if only the names change.
     pub fn use_columns(&mut self) {
-        let (x, y) = (
-            &self.table.columns[self.x_index],
-            &self.table.columns[self.y_index],
-        );
-        let name = |name: &str, default: &str| match name.trim() {
+        let chosen = [self.x_index];
+        let columns = &self.table.columns;
+        let x: Vec<Vec<f64>> = (0..self.table.len())
+            .map(|row| chosen.iter().map(|&i| columns[i].values[row]).collect())
+            .collect();
+        let y = &columns[self.y_index];
+
+        let name = |column: &Column, default: &str| match column.name.trim() {
             "" => default.to_string(),
             name => name.to_string(),
         };
-        self.x_column = name(&x.name, "X");
-        self.y_column = name(&y.name, "Y");
-        if x.values != self.x || y.values != self.y {
-            self.x = x.values.clone();
+        self.x_columns = chosen.iter().map(|&i| name(&columns[i], "X")).collect();
+        self.y_column = name(y, "Y");
+        if x != self.x || y.values != self.y {
+            self.inputs = vec![String::new(); chosen.len()];
+            self.x = x;
             self.y = y.values.clone();
             self.data_version += 1;
             self.model = None;
@@ -189,7 +196,7 @@ impl State {
         let (sender, receiver) = mpsc::channel();
         thread::spawn(move || {
             // Sending fails if the result is not needed anymore.
-            let _ = sender.send(trainer.fit(&x, &y));
+            let _ = sender.send(trainer.fit_multi(&x, &y));
         });
         self.training = Some(receiver);
         self.info("Training...".to_string());
@@ -205,6 +212,10 @@ impl State {
             return;
         };
         let result = match receiver.try_recv() {
+            Ok(Err(Error::ConstantInput { index })) => Err(format!(
+                "{} has the same value in every row",
+                self.x_columns[index]
+            )),
             Ok(result) => result.map_err(|e| e.to_string()),
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => Err("the training stopped".to_string()),
@@ -228,33 +239,67 @@ impl State {
 
     /// The R² score, if the model is trained and the score can be computed.
     pub fn r_squared(&self) -> Option<f64> {
-        self.model?.r_squared(&self.x, &self.y).ok()
+        self.model.as_ref()?.r_squared(&self.x, &self.y).ok()
     }
 
     /// The square root of the mean squared error: an error in the unit of `y`.
     pub fn typical_error(&self) -> Option<f64> {
-        let mse = self.model?.mean_squared_error(&self.x, &self.y).ok()?;
-        Some(mse.sqrt())
+        let model = self.model.as_ref()?;
+        Some(model.mean_squared_error(&self.x, &self.y).ok()?.sqrt())
     }
 
-    /// Both ends of the regression line, if the model is trained.
+    /// The trained model as a straight line, if it has one input.
+    fn single_model(&self) -> Option<Model> {
+        let model = self.model.as_ref()?;
+        match model.thetas[..] {
+            [theta1] => Some(Model {
+                theta0: model.theta0,
+                theta1,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The first input of each row.
+    pub fn first_input(&self) -> Vec<f64> {
+        self.x.iter().map(|row| row[0]).collect()
+    }
+
+    /// Both ends of the regression line, if the model is trained and has one
+    /// input.
     pub fn line(&self) -> Option<[[f64; 2]; 2]> {
-        let model = self.model?;
-        let min = self.x.iter().copied().reduce(f64::min)?;
-        let max = self.x.iter().copied().reduce(f64::max)?;
+        let model = self.single_model()?;
+        let (min, max) = limits(&self.first_input())?;
         Some([min, max].map(|x| [x, model.estimate(x)]))
     }
 
-    /// The point `[x, estimate]` for the number in the prediction field, or
-    /// `None` if it is not a number. Before training, the estimate is 0.
-    pub fn prediction(&self) -> Option<[f64; 2]> {
-        let x: f64 = self.input.trim().parse().ok()?;
-        let y = self.model.unwrap_or_default().estimate(x);
-        (x.is_finite() && y.is_finite()).then_some([x, y])
+    /// The estimate for the numbers in the prediction fields, or `None` if one
+    /// of them is not a number. Before training, the estimate is 0.
+    pub fn prediction(&self) -> Option<f64> {
+        if self.inputs.is_empty() {
+            return None;
+        }
+        let x: Vec<f64> = self
+            .inputs
+            .iter()
+            .map(|text| number(text))
+            .collect::<Option<_>>()?;
+        let y = match &self.model {
+            Some(model) => model.estimate(&x).ok()?,
+            None => 0.0,
+        };
+        y.is_finite().then_some(y)
+    }
+
+    /// The prediction as a point on the graph, if the model is trained and has
+    /// one input.
+    pub fn predicted_point(&self) -> Option<[f64; 2]> {
+        self.single_model()?;
+        Some([number(&self.inputs[0])?, self.prediction()?])
     }
 
     pub fn save_model(&mut self, path: &str) {
-        let Some(model) = self.model else {
+        let Some(model) = &self.model else {
             return self.error("Train the model before saving it".to_string());
         };
         match model.save(path) {
@@ -264,7 +309,12 @@ impl State {
     }
 
     pub fn load_model(&mut self, path: &str) {
-        match Model::load(path) {
+        match MultiModel::load(path) {
+            Ok(model) if model.thetas.len() != self.x_columns.len() => self.error(format!(
+                "Cannot use {path}: the number of inputs is {}, but you chose {}",
+                model.thetas.len(),
+                self.x_columns.len()
+            )),
             Ok(model) => {
                 self.model = Some(model);
                 self.training = None;
@@ -276,11 +326,12 @@ impl State {
 
     /// Saves the graph as an image, with the line if the model is trained.
     pub fn export_plot(&mut self, path: &str) {
+        let x_column = self.x_columns.join(", ");
         let svg = Plot::new()
-            .title(format!("{} by {}", self.y_column, self.x_column))
-            .x_label(&self.x_column)
+            .title(format!("{} by {x_column}", self.y_column))
+            .x_label(x_column)
             .y_label(&self.y_column)
-            .to_svg(&self.x, &self.y, self.model.as_ref());
+            .to_svg(&self.first_input(), &self.y, self.single_model().as_ref());
         let result = svg
             .map_err(|e| e.to_string())
             .and_then(|svg| fs::write(path, svg).map_err(|e| e.to_string()));
@@ -303,6 +354,21 @@ impl State {
             is_error: true,
         };
     }
+}
+
+/// The number in a text field.
+pub fn number(text: &str) -> Option<f64> {
+    text.trim()
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
+}
+
+/// The lowest and the highest value.
+fn limits(values: &[f64]) -> Option<(f64, f64)> {
+    let min = values.iter().copied().reduce(f64::min)?;
+    let max = values.iter().copied().reduce(f64::max)?;
+    Some((min, max))
 }
 
 #[cfg(test)]
@@ -367,10 +433,13 @@ mod tests {
         state.use_columns();
         assert_eq!(state.screen, Screen::Work);
         assert_eq!(
-            (state.x_column.as_str(), state.y_column.as_str()),
+            (state.x_columns[0].as_str(), state.y_column.as_str()),
             ("size", "price")
         );
-        assert_eq!((state.x, state.y), (vec![30.0, 50.0], vec![100.0, 160.0]));
+        assert_eq!(
+            (state.x, state.y),
+            (vec![vec![30.0], vec![50.0]], vec![100.0, 160.0])
+        );
     }
 
     #[test]
@@ -381,7 +450,7 @@ mod tests {
         assert!(state.message.is_error);
         state.load("name,age\nAnna,30\nTom,40\n", "test");
         assert!(state.message.is_error);
-        assert_eq!(state.x, [1.0, 2.0, 4.0]);
+        assert_eq!(state.x, [[1.0], [2.0], [4.0]]);
         assert!(state.model.is_some());
     }
 
@@ -394,7 +463,7 @@ mod tests {
         state.table.columns[1].name = " ".to_string();
         state.use_columns();
         assert_eq!(
-            (state.x_column.as_str(), state.y_column.as_str()),
+            (state.x_columns[0].as_str(), state.y_column.as_str()),
             ("km", "Y")
         );
         assert!(state.model.is_some());
@@ -421,7 +490,10 @@ mod tests {
         state.use_pasted();
         assert_eq!(state.screen, Screen::Columns);
         state.use_columns();
-        assert_eq!((state.x, state.y), (vec![10.0, 20.0], vec![500.0, 400.0]));
+        assert_eq!(
+            (state.x, state.y),
+            (vec![vec![10.0], vec![20.0]], vec![500.0, 400.0])
+        );
 
         let mut empty = State::empty();
         empty.use_pasted();
@@ -433,8 +505,8 @@ mod tests {
     fn trains_and_resets() {
         let mut state = with_data(LINE);
         train(&mut state);
-        let model = state.model.unwrap();
-        assert!((model.theta0 - 1.0).abs() < 1e-9 && (model.theta1 - 2.0).abs() < 1e-9);
+        let model = state.model.clone().unwrap();
+        assert!((model.theta0 - 1.0).abs() < 1e-9 && (model.thetas[0] - 2.0).abs() < 1e-9);
         state.reset();
         assert!(state.model.is_none());
     }
@@ -481,49 +553,63 @@ mod tests {
     fn the_line_goes_from_the_lowest_to_the_highest_x() {
         let mut state = with_data("x,y\n4,0\n1,0\n2,0\n");
         assert_eq!(state.line(), None);
-        state.model = Some(Model {
+        state.model = Some(MultiModel {
             theta0: 1.0,
-            theta1: 2.0,
+            thetas: vec![2.0],
         });
         assert_eq!(state.line(), Some([[1.0, 3.0], [4.0, 9.0]]));
     }
 
     #[test]
     fn predicts_numbers_only() {
-        let mut state = State::empty();
-        state.input = " 10 ".to_string();
-        assert_eq!(state.prediction(), Some([10.0, 0.0]));
-        state.model = Some(Model {
+        let mut state = with_data(LINE);
+        state.inputs[0] = " 10 ".to_string();
+        assert_eq!(state.prediction(), Some(0.0));
+        assert_eq!(state.predicted_point(), None);
+        state.model = Some(MultiModel {
             theta0: 1.0,
-            theta1: 2.0,
+            thetas: vec![2.0],
         });
-        assert_eq!(state.prediction(), Some([10.0, 21.0]));
+        assert_eq!(state.prediction(), Some(21.0));
+        assert_eq!(state.predicted_point(), Some([10.0, 21.0]));
         for input in ["", "abc", "NaN", "inf"] {
-            state.input = input.to_string();
+            state.inputs[0] = input.to_string();
             assert_eq!(state.prediction(), None, "{input}");
         }
+        assert_eq!(State::empty().prediction(), None);
+    }
+
+    #[test]
+    fn names_the_input_that_never_changes() {
+        let mut state = with_data("km,price\n5,1\n5,2\n");
+        train(&mut state);
+        assert!(state.message.is_error && state.message.text.contains("km has the same value"));
     }
 
     #[test]
     fn saves_and_loads_the_model() {
         let file = TempFile::new("model.csv", b"");
-        let mut state = State::empty();
+        let mut state = with_data(LINE);
         state.save_model(file.path());
         assert!(state.message.is_error);
 
-        let model = Model {
+        let model = MultiModel {
             theta0: 1.5,
-            theta1: -0.1,
+            thetas: vec![-0.1],
         };
-        state.model = Some(model);
+        state.model = Some(model.clone());
         state.save_model(file.path());
         state.reset();
         state.load_model(file.path());
-        assert_eq!(state.model, Some(model));
+        assert_eq!(state.model, Some(model.clone()));
 
-        state.load_model("does-not-exist.csv");
-        assert!(state.message.is_error);
-        assert_eq!(state.model, Some(model));
+        // A model with another number of inputs cannot be used.
+        fs::write(&file.0, "1,2,3").unwrap();
+        for path in ["does-not-exist.csv", file.path()] {
+            state.load_model(path);
+            assert!(state.message.is_error);
+            assert_eq!(state.model, Some(model.clone()));
+        }
     }
 
     #[test]
