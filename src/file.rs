@@ -116,6 +116,18 @@ fn parse_thetas(content: &str) -> Option<Vec<f64>> {
         .collect()
 }
 
+/// Lists the column names of a CSV file, from its first line.
+///
+/// Needs the `csv` feature.
+pub fn csv_columns(path: impl AsRef<Path>) -> Result<Vec<String>, FileError> {
+    let mut reader = ReaderBuilder::new()
+        .trim(Trim::All)
+        .from_path(path)
+        .map_err(csv_error)?;
+    let headers = reader.headers().map_err(csv_error)?;
+    Ok(headers.iter().map(str::to_string).collect())
+}
+
 /// Reads two columns of a CSV file, chosen by their name in the first line.
 ///
 /// Other columns are ignored. Needs the `csv` feature.
@@ -234,6 +246,21 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_file(&self.0);
         }
+    }
+
+    #[test]
+    fn lists_the_column_names() {
+        let file = TempFile::new("names.csv", "city,\"price, net\", size\nParis,1,2\n");
+        assert_eq!(
+            csv_columns(&file.0).unwrap(),
+            ["city", "price, net", "size"]
+        );
+        let empty = TempFile::new("empty.csv", "");
+        assert!(csv_columns(&empty.0).unwrap().is_empty());
+        assert!(matches!(
+            csv_columns("does-not-exist.csv"),
+            Err(FileError::Io(_))
+        ));
     }
 
     #[test]

@@ -31,7 +31,7 @@ mod plot;
 
 pub use error::Error;
 #[cfg(feature = "csv")]
-pub use file::{FileError, read_csv, read_csv_multi};
+pub use file::{FileError, csv_columns, read_csv, read_csv_multi};
 pub use multi::MultiModel;
 #[cfg(feature = "plot")]
 pub use plot::Plot;
