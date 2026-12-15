@@ -1,4 +1,4 @@
-# simple-linreg
+# ml-regression
 
 Linear regression in Rust with one or several inputs, trained with gradient
 descent.
@@ -25,13 +25,13 @@ It has the limits of linear regression:
 ## Install
 
 ```sh
-cargo add simple-linreg
+cargo add ml-regression
 ```
 
 ## Usage
 
 ```rust
-use simple_linreg::{Error, Trainer};
+use ml_regression::{Error, Trainer};
 
 fn main() -> Result<(), Error> {
     let x = [1.0, 2.0, 3.0, 4.0];
@@ -59,14 +59,14 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 | `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
 
 Every function, setting and error is described in the
-[API documentation](https://docs.rs/simple-linreg).
+[API documentation](https://docs.rs/ml-regression).
 
 ## Several inputs
 
 `fit_multi` takes one row of inputs per data point:
 
 ```rust
-use simple_linreg::{Error, Trainer};
+use ml_regression::{Error, Trainer};
 
 fn main() -> Result<(), Error> {
     // Money spent on TV and online ads in each campaign.
@@ -99,11 +99,11 @@ iterations, and their separate thetas mean little.
 | `plot` | Draws the data and the regression line as an SVG image | `plotters` |
 
 ```sh
-cargo add simple-linreg --features csv,plot
+cargo add ml-regression --features csv,plot
 ```
 
 ```rust
-use simple_linreg::{Model, Plot, Trainer, read_csv};
+use ml_regression::{Model, Plot, Trainer, read_csv};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Columns are chosen by their name in the first line of the file.

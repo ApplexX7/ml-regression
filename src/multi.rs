@@ -47,7 +47,7 @@ impl Trainer {
     /// goes with `y[i]`.
     ///
     /// ```
-    /// use simple_linreg::Trainer;
+    /// use ml_regression::Trainer;
     ///
     /// // Money spent on TV and online ads in each campaign.
     /// // Here, sales = 1000 + 3 * tv + 5 * online.
@@ -57,7 +57,7 @@ impl Trainer {
     /// let model = Trainer::new().fit_multi(&budgets, &sales)?;
     /// let expected = model.estimate(&[120.0, 60.0])?;
     /// assert!((expected - 1660.0).abs() < 1e-6);
-    /// # Ok::<(), simple_linreg::Error>(())
+    /// # Ok::<(), ml_regression::Error>(())
     /// ```
     ///
     /// Each input is standardized during training, like in [`Trainer::fit`].

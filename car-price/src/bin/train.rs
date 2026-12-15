@@ -1,5 +1,5 @@
 use car_price::{THETA_FILE, dataset_path, read_dataset};
-use simple_linreg::Trainer;
+use ml_regression::Trainer;
 use std::process;
 
 const LEARNING_RATE: f64 = 0.1;

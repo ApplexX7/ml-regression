@@ -1,5 +1,5 @@
 [package]
-name = "simple-linreg"
+name = "ml-regression"
 version = "1.2.0"
 edition = "2024"
 license = "MIT"

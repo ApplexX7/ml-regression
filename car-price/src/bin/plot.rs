@@ -1,5 +1,5 @@
 use car_price::{dataset_path, load_model, read_dataset};
-use simple_linreg::Plot;
+use ml_regression::Plot;
 use std::{fs, process};
 
 const PLOT_FILE: &str = "plot.svg";

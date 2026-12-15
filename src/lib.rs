@@ -1,7 +1,7 @@
 //! Linear regression with one or several inputs, trained with gradient descent.
 //!
 //! ```
-//! use simple_linreg::Trainer;
+//! use ml_regression::Trainer;
 //!
 //! let x = [1.0, 2.0, 3.0, 4.0];
 //! let y = [3.0, 5.0, 7.0, 9.0]; // y = 1 + 2x
@@ -10,7 +10,7 @@
 //!
 //! assert!((model.estimate(10.0) - 21.0).abs() < 1e-6);
 //! assert!(model.r_squared(&x, &y)? > 0.999);
-//! # Ok::<(), simple_linreg::Error>(())
+//! # Ok::<(), ml_regression::Error>(())
 //! ```
 //!
 //! For several inputs, see [`Trainer::fit_multi`].

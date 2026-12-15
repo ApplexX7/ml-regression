@@ -1,6 +1,6 @@
 //! Code shared by the car price programs: the dataset and the theta file.
 
-use simple_linreg::{FileError, Model, read_csv};
+use ml_regression::{FileError, Model, read_csv};
 use std::env;
 use std::io::ErrorKind;
 

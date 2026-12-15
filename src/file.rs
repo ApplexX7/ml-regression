@@ -55,7 +55,7 @@ impl Model {
     /// Needs the `csv` feature.
     ///
     /// ```no_run
-    /// use simple_linreg::{Model, Trainer};
+    /// use ml_regression::{Model, Trainer};
     ///
     /// let model = Trainer::new().fit(&[1.0, 2.0], &[3.0, 5.0])?;
     /// model.save("theta.csv")?;
@@ -133,7 +133,7 @@ pub fn csv_columns(path: impl AsRef<Path>) -> Result<Vec<String>, FileError> {
 /// Other columns are ignored. Needs the `csv` feature.
 ///
 /// ```no_run
-/// use simple_linreg::{Trainer, read_csv};
+/// use ml_regression::{Trainer, read_csv};
 ///
 /// let (sizes, prices) = read_csv("houses.csv", "size", "price")?;
 /// let model = Trainer::new().fit(&sizes, &prices)?;
@@ -157,7 +157,7 @@ pub fn read_csv(
 /// `csv` feature.
 ///
 /// ```no_run
-/// use simple_linreg::{Trainer, read_csv_multi};
+/// use ml_regression::{Trainer, read_csv_multi};
 ///
 /// let (budgets, sales) = read_csv_multi("campaigns.csv", &["tv", "online"], "sales")?;
 /// let model = Trainer::new().fit_multi(&budgets, &sales)?;
@@ -236,7 +236,7 @@ mod tests {
 
     impl TempFile {
         fn new(name: &str, content: &str) -> Self {
-            let path = env::temp_dir().join(format!("simple-linreg-{}-{name}", process::id()));
+            let path = env::temp_dir().join(format!("ml-regression-{}-{name}", process::id()));
             fs::write(&path, content).unwrap();
             Self(path)
         }

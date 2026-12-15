@@ -48,7 +48,7 @@ impl Plot {
     /// With a model, its regression line is drawn too.
     ///
     /// ```
-    /// use simple_linreg::{Plot, Trainer};
+    /// use ml_regression::{Plot, Trainer};
     ///
     /// let sizes = [30.0, 50.0, 80.0];
     /// let prices = [100.0, 160.0, 250.0];
@@ -61,7 +61,7 @@ impl Plot {
     ///     .to_svg(&sizes, &prices, Some(&model))?;
     /// // std::fs::write("plot.svg", svg) saves the image.
     /// # assert!(svg.contains("House prices"));
-    /// # Ok::<(), simple_linreg::Error>(())
+    /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn to_svg(&self, x: &[f64], y: &[f64], model: Option<&Model>) -> Result<String, Error> {
         check_data(x, y)?;
