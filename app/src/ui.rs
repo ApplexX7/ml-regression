@@ -236,7 +236,6 @@ impl App {
             .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
             .legend(Legend::default())
             .show(ui, |plot| {
-                plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
                 if let Some(line) = line {
                     plot.line(
                         Line::new("Regression line", line.to_vec())
@@ -244,6 +243,7 @@ impl App {
                             .color(colors.line),
                     );
                 }
+                plot.points(Points::new("Data", points).radius(5.0).color(colors.data));
                 if let Some(point) = prediction {
                     plot.points(
                         Points::new("Prediction", vec![point])
@@ -273,12 +273,12 @@ impl App {
             .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
             .legend(Legend::default().position(Corner::LeftTop))
             .show(ui, |plot| {
-                plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
                 plot.line(
                     Line::new("Perfect estimate", line.to_vec())
                         .width(3.0)
                         .color(colors.line),
                 );
+                plot.points(Points::new("Data", points).radius(5.0).color(colors.data));
             });
     }
 
