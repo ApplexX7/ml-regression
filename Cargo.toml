@@ -1,6 +1,6 @@
 [package]
 name = "ml-regression"
-version = "1.2.2"
+version.workspace = true
 edition = "2024"
 license = "MIT"
 description = "Linear regression with one or several inputs, trained with gradient descent, with optional CSV files and SVG plots"
@@ -22,6 +22,10 @@ csv = ["dep:csv"]
 [dependencies]
 csv = { version = "1", optional = true }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend"], optional = true }
+
+# The version of the library, the app and the example.
+[workspace.package]
+version = "1.3.0"
 
 [workspace]
 members = ["app", "car-price"]
