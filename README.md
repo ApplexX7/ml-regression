@@ -4,6 +4,8 @@ Linear regression in Rust with one or several inputs, trained with gradient
 descent.
 It has no dependencies by default.
 
+New here? Start with the [car price example](car-price/README.md).
+
 ## What you can use it for
 
 Any data where you want to predict a number from other numbers:
@@ -126,21 +128,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-## Example project
+## Example
 
-A simple, complete example of how to use this library: predicting the price of
-a car from its mileage. The programs are in the `car-price` folder of the
-[repository](https://github.com/ApplexX7/ml-regression), not in the
-published crate. Run them from the root of the repository:
+The [`car-price`](car-price/README.md) folder is a complete example: four small
+programs that estimate the price of a car from its mileage. Its README explains
+how to run them, how the training works and which functions of the library they
+use.
+
+![The cars as points, with the regression line](car-price/graph.svg)
+
+To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
+and run:
 
 ```sh
-cargo run --bin train       # trains on data.csv and saves theta.csv
-cargo run --bin predict     # asks for a mileage and estimates the price
-cargo run --bin plot        # draws the cars and the regression line in plot.svg
-cargo run --bin precision   # prints the R² score and the typical error
+cargo run --bin train
+cargo run --bin predict
 ```
-
-Before training, both thetas are 0, so every estimate is 0.
 
 ## License
 
