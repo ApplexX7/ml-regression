@@ -28,6 +28,9 @@ rustc-ice-*.txt
 
 /target
 
+# Dataset of the car price example, see car-price/README.md
+/data.csv
+
 # Written by the training program
 /theta.csv
 
