@@ -4,7 +4,6 @@
 
 First version on crates.io.
 
-- The package is now called `ml-regression` (before: `simple-linreg`)
 - `csv` feature: `csv_columns` lists the column names of a file
 
 ## 1.2.0
