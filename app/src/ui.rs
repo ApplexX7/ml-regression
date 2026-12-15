@@ -9,7 +9,7 @@ use eframe::egui::{
 use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
 
-const HELP: [(&str, &str); 5] = [
+const HELP: [(&str, &str); 6] = [
     (
         "What is this?",
         "This app learns how one number depends on another, such as a price on a size. \
@@ -17,22 +17,27 @@ const HELP: [(&str, &str); 5] = [
          predictions. This is called linear regression.",
     ),
     (
-        "1. Open your data",
-        "Type the path of a CSV file and press Open. The first line must contain the names \
-         of the columns. Then choose X, the number you know, and Y, the number to predict.",
+        "1. Choose your data",
+        "Choose a file, or paste your data. You need at least 2 columns of numbers and \
+         2 rows. The first line can contain the names of the columns. Write decimals with \
+         a point: 1234.5",
     ),
     (
-        "2. Train",
+        "2. Choose X and Y",
+        "X is the number you know, Y is the number to predict. You can change their names.",
+    ),
+    (
+        "3. Train",
         "Press Train to find the line. If training fails, try a smaller learning rate. \
          Reset forgets the line.",
     ),
     (
-        "3. Check the result",
+        "4. Check the result",
         "R² tells how well the line fits: 1 is perfect, 0 is no better than always answering \
          the average. The typical error is in the same unit as Y.",
     ),
     (
-        "4. Predict",
+        "5. Predict",
         "Type a value of X to get the estimated Y, also shown as a point on the graph. \
          Estimates far away from your data are less reliable.",
     ),
