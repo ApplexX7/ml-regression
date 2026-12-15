@@ -2,19 +2,51 @@
 
 use crate::state::{PLOT_FILE, State, THETA_FILE};
 use eframe::egui::{
-    self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText, TextEdit, Ui,
+    self, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText,
+    TextEdit, Ui, Window,
 };
 use egui_plot::{Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
 
+const HELP: [(&str, &str); 5] = [
+    (
+        "What is this?",
+        "This app learns how one number depends on another, such as a price on a size. \
+         It draws the straight line that is closest to your data, then uses it to make \
+         predictions. This is called linear regression.",
+    ),
+    (
+        "1. Open your data",
+        "Type the path of a CSV file and press Open. The first line must contain the names \
+         of the columns. Then choose X, the number you know, and Y, the number to predict.",
+    ),
+    (
+        "2. Train",
+        "Press Train to find the line. If training fails, try a smaller learning rate. \
+         Reset forgets the line.",
+    ),
+    (
+        "3. Check the result",
+        "R² tells how well the line fits: 1 is perfect, 0 is no better than always answering \
+         the average. The typical error is in the same unit as Y.",
+    ),
+    (
+        "4. Predict",
+        "Type a value of X to get the estimated Y, also shown as a point on the graph. \
+         Estimates far away from your data are less reliable.",
+    ),
+];
+
 pub struct App {
     state: State,
+    help_is_open: bool,
 }
 
 impl App {
     pub fn new() -> Self {
         Self {
             state: State::new(),
+            help_is_open: true,
         }
     }
 
@@ -33,6 +65,11 @@ impl App {
             let y_changed = column_menu(ui, "Y", &columns, &mut self.state.y_column);
             if x_changed || y_changed {
                 self.state.load_columns();
+            }
+
+            ui.separator();
+            if ui.button("Help").clicked() {
+                self.help_is_open = !self.help_is_open;
             }
         });
     }
@@ -175,6 +212,31 @@ impl App {
                 }
             });
     }
+
+    /// The window that explains the app. It opens at the start.
+    fn help(&mut self, ui: &mut Ui) {
+        Window::new("Help")
+            .open(&mut self.help_is_open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(460.0)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ui.ctx(), |ui| {
+                for (title, text) in HELP {
+                    ui.strong(title);
+                    ui.label(text);
+                    ui.add_space(8.0);
+                }
+                ui.strong("Good to know");
+                ui.label(format!(
+                    "Save model and Load model use {THETA_FILE}, and the graph is exported to \
+                     {PLOT_FILE}, in the folder where the app was started. Drag the graph to \
+                     move it, hold Ctrl and scroll to zoom, double-click to see everything."
+                ));
+                ui.add_space(8.0);
+                ui.weak(concat!("ML Regression ", env!("CARGO_PKG_VERSION")));
+            });
+    }
 }
 
 impl eframe::App for App {
@@ -202,6 +264,7 @@ impl eframe::App for App {
                 self.files(ui);
             });
         CentralPanel::default().show(ui, |ui| self.graph(ui));
+        self.help(ui);
     }
 }
 
