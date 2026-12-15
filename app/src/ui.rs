@@ -265,7 +265,13 @@ impl eframe::App for App {
                 ui.separator();
                 self.files(ui);
             });
-        CentralPanel::default().show(ui, |ui| self.graph(ui));
+        CentralPanel::default().show(ui, |ui| {
+            if self.state.x.is_empty() {
+                ui.centered_and_justified(|ui| ui.label("Open a CSV file to see its data here"));
+            } else {
+                self.graph(ui);
+            }
+        });
         self.help(ui);
     }
 }
