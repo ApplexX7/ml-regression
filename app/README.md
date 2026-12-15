@@ -140,4 +140,5 @@ programs can use models with one input.
 | [`src/folder.rs`](src/folder.rs) | Lists the data files of a folder |
 | [`src/start.rs`](src/start.rs) | The screen to choose the data |
 | [`src/columns.rs`](src/columns.rs) | The screen to choose X and Y |
+| [`src/theme.rs`](src/theme.rs) | The colors, the cards and the main buttons |
 | [`src/ui.rs`](src/ui.rs) | The screen to train and predict, the top bar and the help |
