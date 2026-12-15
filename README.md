@@ -11,9 +11,12 @@ New here? Start with the [car price example](car-price/README.md), or try the
 
 The app is now made for people who do not write code:
 
+- One input or several: predict a price from the km only, or from the km, the age
+  and the power together
+- A graph that compares the estimates with the real values, for several inputs
 - A start screen to choose a file from a list, or to paste data, such as cells
   from a spreadsheet
-- A screen to choose and name X and Y, with a preview of the data
+- A screen to choose and name the columns, with a preview of the data
 - More formats: commas, semicolons, tabs or spaces, with or without names
 - Light and dark mode
 
@@ -191,8 +194,6 @@ project does with your data.
 
 What we plan to add next:
 
-- [ ] Several inputs in the app. The library can already do this with
-  `fit_multi`.
 - [ ] Logistic regression, to predict yes or no, such as "will this customer
   buy?"
 - [ ] Edit the data in a table, inside the app
