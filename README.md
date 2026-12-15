@@ -4,7 +4,18 @@ Linear regression in Rust with one or several inputs, trained with gradient
 descent.
 It has no dependencies by default.
 
-New here? Start with the [car price example](car-price/README.md).
+New here? Start with the [car price example](car-price/README.md), or try the
+[app](#app) without writing code.
+
+## What's new in 1.3.0
+
+- A window to open a CSV file, train a model, see the line and make predictions,
+  without writing code
+- A help window that explains each step
+- The library itself works exactly as in 1.2.2
+
+All versions are described in the
+[releases](https://github.com/ApplexX7/ml-regression/releases).
 
 ## What you can use it for
 
@@ -126,6 +137,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write("plot.svg", svg)?;
     Ok(())
 }
+```
+
+## App
+
+The [`app`](app/README.md) folder contains a window to try linear regression on
+your own data. It is in the repository, not in the published crate.
+
+![The app, with the data, the regression line and a prediction](app/screenshot.png)
+
+To start it, clone the [repository](https://github.com/ApplexX7/ml-regression)
+and run:
+
+```sh
+cargo run -p ml-regression-app
 ```
 
 ## Example
