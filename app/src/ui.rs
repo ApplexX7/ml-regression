@@ -1,8 +1,11 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
 use crate::state::State;
-use eframe::egui::{self, CentralPanel, Color32, ComboBox, Panel, TextEdit, Ui};
+use eframe::egui::{
+    self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, TextEdit, Ui,
+};
 use egui_plot::{Legend, Plot, PlotPoints, Points};
+use std::time::Duration;
 
 pub struct App {
     state: State,
@@ -43,6 +46,41 @@ impl App {
         }
     }
 
+    fn training(&mut self, ui: &mut Ui) {
+        ui.heading("Training");
+        Grid::new("training").num_columns(2).show(ui, |ui| {
+            ui.label("Learning rate");
+            ui.add(
+                DragValue::new(&mut self.state.learning_rate)
+                    .speed(0.01)
+                    .range(0.0..=10.0)
+                    .max_decimals(6),
+            );
+            ui.end_row();
+            ui.label("Iterations");
+            ui.add(
+                DragValue::new(&mut self.state.iterations)
+                    .speed(100.0)
+                    .range(1..=10_000_000),
+            );
+            ui.end_row();
+        });
+
+        ui.horizontal(|ui| {
+            let can_train = !self.state.x.is_empty() && !self.state.is_training();
+            if ui.add_enabled(can_train, Button::new("Train")).clicked() {
+                self.state.train();
+            }
+            let can_reset = self.state.model.is_some() || self.state.is_training();
+            if ui.add_enabled(can_reset, Button::new("Reset")).clicked() {
+                self.state.reset();
+            }
+            if self.state.is_training() {
+                ui.spinner();
+            }
+        });
+    }
+
     fn graph(&self, ui: &mut Ui) {
         let state = &self.state;
         let colors = Colors::new(ui.visuals().dark_mode);
@@ -65,9 +103,23 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.state.update();
+        if self.state.is_training() {
+            // Look again soon, even if the user does nothing.
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         Panel::top("file").show(ui, |ui| self.file_bar(ui));
         Panel::bottom("message").show(ui, |ui| self.message_bar(ui));
+        Panel::left("controls")
+            .resizable(false)
+            .exact_size(250.0)
+            .show(ui, |ui| {
+                self.training(ui);
+            });
         CentralPanel::default().show(ui, |ui| self.graph(ui));
     }
 }

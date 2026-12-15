@@ -1,8 +1,10 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
-use ml_regression::{csv_columns, read_csv};
+use ml_regression::{Model, Trainer, csv_columns, read_csv};
 use std::path::Path;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
 
 /// Opened automatically if it exists.
 const DEFAULT_DATASET: &str = "data.csv";
@@ -27,6 +29,12 @@ pub struct State {
     pub y: Vec<f64>,
     /// Changes each time other data is loaded, so the graph can adapt its view.
     pub data_version: u64,
+    pub learning_rate: f64,
+    pub iterations: usize,
+    /// `None` as long as the model is not trained.
+    pub model: Option<Model>,
+    /// Receives the result of the training that runs in the background.
+    training: Option<Receiver<Result<Model, ml_regression::Error>>>,
     pub message: Message,
 }
 
@@ -50,6 +58,10 @@ impl State {
             x: Vec::new(),
             y: Vec::new(),
             data_version: 0,
+            learning_rate: 0.1,
+            iterations: 10_000,
+            model: None,
+            training: None,
             message: Message {
                 text: "Open a CSV file to start".to_string(),
                 is_error: false,
@@ -94,9 +106,58 @@ impl State {
                 self.x = x;
                 self.y = y;
                 self.data_version += 1;
+                self.model = None;
+                self.training = None;
             }
             Err(e) => self.error(format!("Cannot read {}: {e}", self.opened)),
         }
+    }
+
+    /// Starts the training in the background, so the window does not freeze.
+    /// [`State::update`] receives the result.
+    pub fn train(&mut self) {
+        let trainer = Trainer::new()
+            .learning_rate(self.learning_rate)
+            .iterations(self.iterations);
+        let (x, y) = (self.x.clone(), self.y.clone());
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            // Sending fails if the result is not needed anymore.
+            let _ = sender.send(trainer.fit(&x, &y));
+        });
+        self.training = Some(receiver);
+        self.info("Training...".to_string());
+    }
+
+    pub fn is_training(&self) -> bool {
+        self.training.is_some()
+    }
+
+    /// Takes the result of the training, if it is finished.
+    pub fn update(&mut self) {
+        let Some(receiver) = &self.training else {
+            return;
+        };
+        let result = match receiver.try_recv() {
+            Ok(result) => result.map_err(|e| e.to_string()),
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("the training stopped".to_string()),
+        };
+        self.training = None;
+        match result {
+            Ok(model) => {
+                self.model = Some(model);
+                self.info(format!("Trained on {} rows", self.x.len()));
+            }
+            Err(e) => self.error(format!("Cannot train: {e}")),
+        }
+    }
+
+    /// Goes back to an untrained model.
+    pub fn reset(&mut self) {
+        self.model = None;
+        self.training = None;
+        self.info("The model is not trained".to_string());
     }
 
     fn info(&mut self, text: String) {
@@ -148,6 +209,17 @@ mod tests {
         state
     }
 
+    /// y = 1 + 2x
+    const LINE: &str = "x,y\n1,3\n2,5\n4,9\n";
+
+    fn train(state: &mut State) {
+        state.train();
+        while state.is_training() {
+            state.update();
+            thread::yield_now();
+        }
+    }
+
     #[test]
     fn opens_a_file_and_hides_text_columns() {
         let file = TempFile::new("open.csv", "city,size,price\nParis,30,100\nLyon,50,160\n");
@@ -179,5 +251,46 @@ mod tests {
         state.load_columns();
         assert!(!state.message.is_error);
         assert_eq!(state.x, [2.0, 4.0]);
+    }
+
+    #[test]
+    fn trains_and_resets() {
+        let file = TempFile::new("train.csv", LINE);
+        let mut state = open(&file);
+        train(&mut state);
+        let model = state.model.unwrap();
+        assert!((model.theta0 - 1.0).abs() < 1e-9 && (model.theta1 - 2.0).abs() < 1e-9);
+        state.reset();
+        assert!(state.model.is_none());
+    }
+
+    #[test]
+    fn explains_why_training_failed() {
+        let file = TempFile::new("fail.csv", LINE);
+        let mut state = open(&file);
+        for rate in [0.0, 100.0] {
+            state.learning_rate = rate;
+            train(&mut state);
+            assert!(state.message.is_error && state.model.is_none(), "{rate}");
+        }
+        // Without data.
+        let mut state = State::empty();
+        train(&mut state);
+        assert!(state.message.is_error);
+    }
+
+    #[test]
+    fn forgets_the_model_when_the_data_changes() {
+        let file = TempFile::new("forget.csv", LINE);
+        let mut state = open(&file);
+        train(&mut state);
+        state.load_columns();
+        assert!(state.model.is_none());
+        // The result of a training on the old data is ignored too.
+        state.train();
+        state.load_columns();
+        assert!(!state.is_training());
+        state.update();
+        assert!(state.model.is_none());
     }
 }
