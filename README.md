@@ -128,9 +128,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Example project
 
-A simple, complete example of how to use this library is the 42 project
-`ft_linear_regression`: predicting the price of a car from its mileage. The
-programs are in the `car-price` folder of the
+A simple, complete example of how to use this library: predicting the price of
+a car from its mileage. The programs are in the `car-price` folder of the
 [repository](https://github.com/ApplexX7/ft_linear_regression), not in the
 published crate. Run them from the root of the repository:
 
