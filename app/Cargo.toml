@@ -1,0 +1,10 @@
+[package]
+name = "ml-regression-app"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A window to explore linear regression on any CSV file"
+publish = false
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }

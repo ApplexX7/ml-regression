@@ -24,6 +24,7 @@ csv = { version = "1", optional = true }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend"], optional = true }
 
 [workspace]
-members = ["car-price"]
-# Lets `cargo run --bin train` and `cargo test` work from the root.
+members = ["app", "car-price"]
+# Lets `cargo run --bin train` and `cargo test` work from the root. The app is
+# not included, because its dependencies take long to build.
 default-members = [".", "car-price"]
