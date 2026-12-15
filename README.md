@@ -186,3 +186,13 @@ project does with your data.
 ## License
 
 [MIT](LICENSE)
+
+## To do
+
+What we plan to add next:
+
+- [ ] Several inputs in the app. The library can already do this with
+  `fit_multi`.
+- [ ] Logistic regression, to predict yes or no, such as "will this customer
+  buy?"
+- [ ] Edit the data in a table, inside the app
