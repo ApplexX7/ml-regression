@@ -58,6 +58,9 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 | `Model::mean_squared_error(&x, &y)` | Average squared error, 0 is a perfect fit |
 | `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
 
+Every function, setting and error is described in the
+[API documentation](https://docs.rs/simple-linreg).
+
 ## Several inputs
 
 `fit_multi` takes one row of inputs per data point:
