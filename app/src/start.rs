@@ -17,14 +17,31 @@ pub fn show(ui: &mut Ui, state: &mut State) {
         ui.heading("ML Regression");
         ui.label("Learn from your data and make predictions, without writing code.");
         if !state.x.is_empty() && ui.button("Back to the graph").clicked() {
-            state.use_columns();
+            state.show_work();
         }
     });
+    ui.add_space(16.0);
+    ui.heading("What do you predict from?");
+    choose_kind(ui, &mut state.several);
     ui.add_space(16.0);
     ui.columns(2, |columns| {
         choose_file(&mut columns[0], state);
         paste(&mut columns[1], state);
     });
+}
+
+/// Asks whether to predict from one number or from several.
+pub fn choose_kind(ui: &mut Ui, several: &mut bool) {
+    ui.radio_value(
+        several,
+        false,
+        "One input: for example, the price of a car from its km",
+    );
+    ui.radio_value(
+        several,
+        true,
+        "Several inputs: for example, the price of a car from its km, its age and its power",
+    );
 }
 
 fn choose_file(ui: &mut Ui, state: &mut State) {

@@ -45,6 +45,10 @@ pub struct State {
     pub source: String,
     /// The chosen columns, as positions in the table.
     pub x_index: usize,
+    /// Whether to predict from several inputs instead of one.
+    pub several: bool,
+    /// With several inputs: whether each column of the table is an input.
+    pub selected: Vec<bool>,
     pub y_index: usize,
 
     /// The names of the inputs.
@@ -87,6 +91,8 @@ impl State {
             table: Table::default(),
             source: String::new(),
             x_index: 0,
+            several: false,
+            selected: Vec::new(),
             y_index: 1,
             x_columns: Vec::new(),
             y_column: String::new(),
@@ -136,7 +142,10 @@ impl State {
             Err(e) => return self.error(format!("Cannot use {source}: {e}")),
         }
         self.source = source.to_string();
-        (self.x_index, self.y_index) = (0, 1);
+        // The value to predict is often the last one.
+        let last = self.table.columns.len() - 1;
+        (self.x_index, self.y_index) = (0, last);
+        self.selected = vec![true; last + 1];
         (self.x, self.y) = (Vec::new(), Vec::new());
         self.model = None;
         self.training = None;
@@ -158,10 +167,39 @@ impl State {
         self.info(text);
     }
 
+    /// The positions of the inputs in the table.
+    fn chosen_inputs(&self) -> Vec<usize> {
+        if !self.several {
+            return vec![self.x_index];
+        }
+        let columns = 0..self.table.columns.len();
+        columns
+            .filter(|&i| self.selected[i] && i != self.y_index)
+            .collect()
+    }
+
+    /// Why the chosen columns cannot be used, if there is a problem.
+    pub fn columns_problem(&self) -> Option<&'static str> {
+        if self.several && self.table.columns.len() < 3 {
+            Some("Your data has only 2 columns of numbers. Choose One input.")
+        } else if self.several && self.chosen_inputs().len() < 2 {
+            Some("Choose at least 2 inputs")
+        } else if !self.several && self.x_index == self.y_index {
+            Some("X and Y must be different columns")
+        } else {
+            None
+        }
+    }
+
+    pub fn show_work(&mut self) {
+        self.screen = Screen::Work;
+        self.info(format!("{} rows from {}", self.x.len(), self.source));
+    }
+
     /// Uses the chosen columns. The model is forgotten if the numbers change,
     /// but not if only the names change.
     pub fn use_columns(&mut self) {
-        let chosen = [self.x_index];
+        let chosen = self.chosen_inputs();
         let columns = &self.table.columns;
         let x: Vec<Vec<f64>> = (0..self.table.len())
             .map(|row| chosen.iter().map(|&i| columns[i].values[row]).collect())
@@ -182,8 +220,7 @@ impl State {
             self.model = None;
             self.training = None;
         }
-        self.screen = Screen::Work;
-        self.info(format!("{} rows from {}", self.table.len(), self.source));
+        self.show_work();
     }
 
     /// Starts the training in the background, so the window does not freeze.
@@ -489,6 +526,8 @@ mod tests {
     #[test]
     fn chooses_and_renames_columns() {
         let mut state = with_data("a,b,c\n1,2,5\n3,4,6\n");
+        state.y_index = 1;
+        state.use_columns();
         train(&mut state);
         // New names do not change the numbers, so the model stays.
         state.table.columns[0].name = " km ".to_string();
@@ -682,5 +721,44 @@ mod tests {
         state.export_plot(image.path());
         let svg = fs::read_to_string(image.path()).unwrap();
         assert!(svg.contains("Estimated price") && svg.contains("Real price"));
+    }
+
+    #[test]
+    fn learns_from_several_inputs() {
+        // price = 1000 - 2 * km - 50 * age
+        let text = "km,age,price\n10,1,930\n20,5,710\n40,2,820\n80,9,390\n";
+        let mut state = State::empty();
+        state.several = true;
+        state.load(text, "test");
+        state.use_columns();
+        assert_eq!(state.x_columns, ["km", "age"]);
+        assert_eq!(state.x[1], [20.0, 5.0]);
+        train(&mut state);
+        assert!(state.r_squared().unwrap() > 0.999_999);
+
+        state.inputs[0] = "30".to_string();
+        assert_eq!(state.prediction(), None);
+        state.inputs[1] = "4".to_string();
+        assert!((state.prediction().unwrap() - 740.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn explains_which_columns_cannot_be_used() {
+        let mut state = with_data("a,b,c\n1,2,5\n3,4,6\n");
+        assert_eq!(state.columns_problem(), None);
+        state.x_index = state.y_index;
+        assert!(state.columns_problem().unwrap().contains("different"));
+        state.several = true;
+        assert_eq!(state.columns_problem(), None);
+        state.selected[0] = false;
+        assert!(
+            state
+                .columns_problem()
+                .unwrap()
+                .contains("at least 2 inputs")
+        );
+
+        state.load(LINE, "test");
+        assert!(state.columns_problem().unwrap().contains("only 2 columns"));
     }
 }
