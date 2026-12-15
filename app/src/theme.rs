@@ -12,7 +12,8 @@ const INK: Color32 = Color32::from_rgb(28, 25, 14);
 struct Palette {
     background: Color32,
     card: Color32,
-    /// Text fields and the graph.
+    /// The background of the graph.
+    graph: Color32,
     field: Color32,
     button: Color32,
     hovered: Color32,
@@ -26,6 +27,7 @@ struct Palette {
 const DARK: Palette = Palette {
     background: Color32::from_rgb(20, 18, 12),
     card: Color32::from_rgb(31, 28, 18),
+    graph: Color32::from_rgb(13, 12, 8),
     field: Color32::from_rgb(13, 12, 8),
     button: Color32::from_rgb(56, 50, 32),
     hovered: Color32::from_rgb(78, 69, 40),
@@ -38,7 +40,8 @@ const DARK: Palette = Palette {
 const LIGHT: Palette = Palette {
     background: Color32::from_rgb(255, 251, 235),
     card: Color32::from_rgb(255, 254, 249),
-    field: Color32::WHITE,
+    graph: Color32::WHITE,
+    field: Color32::from_rgb(249, 243, 221),
     button: Color32::from_rgb(253, 240, 190),
     hovered: Color32::from_rgb(252, 229, 140),
     border: Color32::from_rgb(236, 220, 165),
@@ -64,12 +67,14 @@ fn set(style: &mut Style, colors: &Palette) {
             .insert(text_style, FontId::proportional(size));
     }
     style.spacing.button_padding = [10.0, 4.0].into();
+    style.spacing.interact_size.y = 26.0;
 
     let visuals = &mut style.visuals;
     visuals.panel_fill = colors.background;
     visuals.window_fill = colors.background;
     visuals.window_stroke = Stroke::new(1.0, colors.border);
-    visuals.extreme_bg_color = colors.field;
+    visuals.extreme_bg_color = colors.graph;
+    visuals.text_edit_bg_color = Some(colors.field);
     visuals.faint_bg_color = colors.button.gamma_multiply(0.4);
     visuals.error_fg_color = colors.error;
     visuals.selection.bg_fill = YELLOW;
