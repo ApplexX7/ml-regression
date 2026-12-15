@@ -7,12 +7,17 @@ It has no dependencies by default.
 New here? Start with the [car price example](car-price/README.md), or try the
 [app](#app) without writing code.
 
-## What's new in 1.3.0
+## What's new in 1.4.0
 
-- A window to open a CSV file, train a model, see the line and make predictions,
-  without writing code
-- A help window that explains each step
-- The library itself works exactly as in 1.2.2
+The app is now made for people who do not write code:
+
+- A start screen to choose a file from a list, or to paste data, such as cells
+  from a spreadsheet
+- A screen to choose and name X and Y, with a preview of the data
+- More formats: commas, semicolons, tabs or spaces, with or without names
+- Light and dark mode
+
+The library itself works exactly as in 1.3.0.
 
 All versions are described in the
 [releases](https://github.com/ApplexX7/ml-regression/releases).
