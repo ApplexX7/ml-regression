@@ -1,4 +1,4 @@
-//! Simple linear regression (one feature) trained with gradient descent.
+//! Linear regression with one or several inputs, trained with gradient descent.
 //!
 //! ```
 //! use simple_linreg::Trainer;
@@ -12,6 +12,8 @@
 //! assert!(model.r_squared(&x, &y)? > 0.999);
 //! # Ok::<(), simple_linreg::Error>(())
 //! ```
+//!
+//! For several inputs, see [`Trainer::fit_multi`].
 //!
 //! # Optional features
 //!
