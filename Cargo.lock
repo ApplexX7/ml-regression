@@ -1596,6 +1596,7 @@ name = "ml-regression-app"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "ml-regression",
 ]
 
 [[package]]
