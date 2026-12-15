@@ -9,12 +9,12 @@ use eframe::egui::{
 use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
 
-const HELP: [(&str, &str); 6] = [
+const HELP: [(&str, &str); 7] = [
     (
         "What is this?",
-        "This app learns how one number depends on another, such as a price on a size. \
-         It draws the straight line that is closest to your data, then uses it to make \
-         predictions. This is called linear regression.",
+        "This app learns how one number depends on others, such as a price on a size, then \
+         makes predictions. This is called linear regression. It can use one input, or \
+         several at the same time.",
     ),
     (
         "1. Choose your data",
@@ -23,23 +23,29 @@ const HELP: [(&str, &str); 6] = [
          a point: 1234.5",
     ),
     (
-        "2. Choose X and Y",
-        "X is the number you know, Y is the number to predict. You can change their names.",
+        "2. Choose the columns",
+        "With one input, X is the number you know. With several inputs, check all the numbers \
+         you know. Y is the number to predict. You can change the names.",
     ),
     (
         "3. Train",
-        "Press Train to find the line. If training fails, try a smaller learning rate. \
-         Reset forgets the line.",
+        "Press Train to learn from your data. If training fails, try a smaller learning rate. \
+         Reset forgets the result.",
     ),
     (
         "4. Check the result",
-        "R² tells how well the line fits: 1 is perfect, 0 is no better than always answering \
+        "R² tells how good the estimates are: 1 is perfect, 0 is no better than always answering \
          the average. The typical error is in the same unit as Y.",
     ),
     (
         "5. Predict",
-        "Type a value of X to get the estimated Y, also shown as a point on the graph. \
-         Estimates far away from your data are less reliable.",
+        "Type what you know to get the estimated Y. Estimates far away from your data are \
+         less reliable.",
+    ),
+    (
+        "The graph",
+        "With one input: your data and the line. With several inputs: the estimates and the \
+         real values. The closer the points are to the line, the better.",
     ),
 ];
 
