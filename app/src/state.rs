@@ -23,6 +23,10 @@ pub struct State {
     pub columns: Vec<String>,
     pub x_column: String,
     pub y_column: String,
+    pub x: Vec<f64>,
+    pub y: Vec<f64>,
+    /// Changes each time other data is loaded, so the graph can adapt its view.
+    pub data_version: u64,
     pub message: Message,
 }
 
@@ -43,6 +47,9 @@ impl State {
             columns: Vec::new(),
             x_column: String::new(),
             y_column: String::new(),
+            x: Vec::new(),
+            y: Vec::new(),
+            data_version: 0,
             message: Message {
                 text: "Open a CSV file to start".to_string(),
                 is_error: false,
@@ -82,7 +89,12 @@ impl State {
     /// Reads the chosen columns. A model trained on other data is forgotten.
     pub fn load_columns(&mut self) {
         match read_csv(&self.opened, &self.x_column, &self.y_column) {
-            Ok((x, _)) => self.info(format!("Opened {}: {} rows", self.opened, x.len())),
+            Ok((x, y)) => {
+                self.info(format!("Opened {}: {} rows", self.opened, x.len()));
+                self.x = x;
+                self.y = y;
+                self.data_version += 1;
+            }
             Err(e) => self.error(format!("Cannot read {}: {e}", self.opened)),
         }
     }
@@ -145,6 +157,7 @@ mod tests {
             (state.x_column.as_str(), state.y_column.as_str()),
             ("size", "price")
         );
+        assert_eq!((state.x, state.y), (vec![30.0, 50.0], vec![100.0, 160.0]));
         assert!(!state.message.is_error);
         assert!(state.message.text.contains("2 rows") && state.message.text.contains("city"));
     }
@@ -159,10 +172,12 @@ mod tests {
             state.open();
             assert!(state.message.is_error, "{path}");
             assert_eq!(state.columns, ["a", "b"]);
+            assert_eq!(state.x, [1.0, 3.0]);
         }
         // Changing a column still uses the opened file, not the file field.
         state.x_column = "b".to_string();
         state.load_columns();
         assert!(!state.message.is_error);
+        assert_eq!(state.x, [2.0, 4.0]);
     }
 }

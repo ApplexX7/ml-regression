@@ -1,7 +1,8 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
 use crate::state::State;
-use eframe::egui::{self, CentralPanel, ComboBox, Panel, TextEdit, Ui};
+use eframe::egui::{self, CentralPanel, Color32, ComboBox, Panel, TextEdit, Ui};
+use egui_plot::{Legend, Plot, PlotPoints, Points};
 
 pub struct App {
     state: State,
@@ -41,18 +42,52 @@ impl App {
             ui.label(&message.text);
         }
     }
+
+    fn graph(&self, ui: &mut Ui) {
+        let state = &self.state;
+        let colors = Colors::new(ui.visuals().dark_mode);
+        let points: PlotPoints = state
+            .x
+            .iter()
+            .zip(&state.y)
+            .map(|(&x, &y)| [x, y])
+            .collect();
+
+        // A new name for each dataset makes the graph fit the new data.
+        Plot::new(format!("graph {}", state.data_version))
+            .x_axis_label(state.x_column.as_str())
+            .y_axis_label(state.y_column.as_str())
+            .legend(Legend::default())
+            .show(ui, |plot| {
+                plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
+            });
+    }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         Panel::top("file").show(ui, |ui| self.file_bar(ui));
         Panel::bottom("message").show(ui, |ui| self.message_bar(ui));
-        CentralPanel::default().show(ui, |ui| {
-            ui.label(format!(
-                "{} by {}",
-                self.state.y_column, self.state.x_column
-            ));
-        });
+        CentralPanel::default().show(ui, |ui| self.graph(ui));
+    }
+}
+
+/// The colors of the graph. They stay different for colorblind people.
+struct Colors {
+    data: Color32,
+}
+
+impl Colors {
+    fn new(dark_mode: bool) -> Self {
+        if dark_mode {
+            Self {
+                data: Color32::from_rgb(51, 140, 237),
+            }
+        } else {
+            Self {
+                data: Color32::from_rgb(37, 125, 224),
+            }
+        }
     }
 }
 
