@@ -309,6 +309,8 @@ impl App {
 
     /// The window that explains the app.
     fn help(&mut self, ui: &mut Ui) {
+        // Leaves room for the title and the bars of the app.
+        let max_height = ui.ctx().content_rect().height() - 120.0;
         Window::new("Help")
             .open(&mut self.help_is_open)
             .collapsible(false)
@@ -316,19 +318,23 @@ impl App {
             .default_width(460.0)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ui.ctx(), |ui| {
-                for (title, text) in HELP {
-                    ui.strong(title);
-                    ui.label(text);
-                    ui.add_space(8.0);
-                }
-                ui.strong("Good to know");
-                ui.label(format!(
+                ScrollArea::vertical()
+                    .max_height(max_height)
+                    .show(ui, |ui| {
+                        for (title, text) in HELP {
+                            ui.strong(title);
+                            ui.label(text);
+                            ui.add_space(8.0);
+                        }
+                        ui.strong("Good to know");
+                        ui.label(format!(
                     "Save model and Load model use {THETA_FILE}, and the graph is exported to \
                      {PLOT_FILE}, in the folder where the app was started. Drag the graph to \
                      move it, hold Ctrl and scroll to zoom, double-click to see everything."
                 ));
-                ui.add_space(8.0);
-                ui.weak(concat!("ML Regression ", env!("CARGO_PKG_VERSION")));
+                        ui.add_space(8.0);
+                        ui.weak(concat!("ML Regression ", env!("CARGO_PKG_VERSION")));
+                    });
             });
     }
 }
