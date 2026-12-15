@@ -100,27 +100,66 @@ pub fn read_csv(
     x_column: &str,
     y_column: &str,
 ) -> Result<(Vec<f64>, Vec<f64>), FileError> {
+    let mut columns = read_columns(path.as_ref(), &[x_column, y_column])?;
+    let y = columns.pop().unwrap_or_default();
+    let x = columns.pop().unwrap_or_default();
+    Ok((x, y))
+}
+
+/// Reads several input columns and the `y` column of a CSV file, for
+/// [`Trainer::fit_multi`](crate::Trainer::fit_multi).
+///
+/// The inputs of each row are in the same order as `x_columns`. Needs the
+/// `csv` feature.
+///
+/// ```no_run
+/// use simple_linreg::{Trainer, read_csv_multi};
+///
+/// let (cars, prices) = read_csv_multi("cars.csv", &["km", "age"], "price")?;
+/// let model = Trainer::new().fit_multi(&cars, &prices)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn read_csv_multi(
+    path: impl AsRef<Path>,
+    x_columns: &[&str],
+    y_column: &str,
+) -> Result<(Vec<Vec<f64>>, Vec<f64>), FileError> {
+    let mut names = x_columns.to_vec();
+    names.push(y_column);
+    let mut columns = read_columns(path.as_ref(), &names)?;
+    let y = columns.pop().unwrap_or_default();
+    let rows = (0..y.len())
+        .map(|i| columns.iter().map(|column| column[i]).collect())
+        .collect();
+    Ok((rows, y))
+}
+
+/// Reads the columns with these names, in this order.
+fn read_columns(path: &Path, names: &[&str]) -> Result<Vec<Vec<f64>>, FileError> {
     let mut reader = ReaderBuilder::new()
         .trim(Trim::All)
         .from_path(path)
         .map_err(csv_error)?;
     let headers = reader.headers().map_err(csv_error)?;
-    let find = |name: &str| {
-        headers
-            .iter()
-            .position(|h| h == name)
-            .ok_or_else(|| FileError::MissingColumn(name.to_string()))
-    };
-    let (x_index, y_index) = (find(x_column)?, find(y_column)?);
+    let indexes = names
+        .iter()
+        .map(|&name| {
+            headers
+                .iter()
+                .position(|h| h == name)
+                .ok_or_else(|| FileError::MissingColumn(name.to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
-    let (mut x, mut y) = (Vec::new(), Vec::new());
+    let mut columns = vec![Vec::new(); names.len()];
     for record in reader.records() {
         let record = record.map_err(csv_error)?;
         let line = record.position().map_or(0, |p| p.line());
-        x.push(parse_number(&record[x_index], line)?);
-        y.push(parse_number(&record[y_index], line)?);
+        for (column, &index) in columns.iter_mut().zip(&indexes) {
+            column.push(parse_number(&record[index], line)?);
+        }
     }
-    Ok((x, y))
+    Ok(columns)
 }
 
 fn parse_number(text: &str, line: u64) -> Result<f64, FileError> {
@@ -173,6 +212,16 @@ mod tests {
         );
         let (x, y) = read_csv(&file.0, "size", "price").unwrap();
         assert_eq!((x, y), (vec![80.0, 50.0], vec![250.0, 160.5]));
+    }
+
+    #[test]
+    fn reads_several_input_columns() {
+        let file = TempFile::new("multi.csv", "km,price,age\n10,500,1\n20,400,2\n");
+        let (x, y) = read_csv_multi(&file.0, &["age", "km"], "price").unwrap();
+        assert_eq!(x, vec![vec![1.0, 10.0], vec![2.0, 20.0]]);
+        assert_eq!(y, vec![500.0, 400.0]);
+        let error = read_csv_multi(&file.0, &["km", "brand"], "price").unwrap_err();
+        assert!(matches!(error, FileError::MissingColumn(name) if name == "brand"));
     }
 
     #[test]
