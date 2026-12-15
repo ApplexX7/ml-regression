@@ -25,7 +25,13 @@ the other one changes between light and dark mode.
 
 ![The start screen](start.png)
 
-Choose a file on the left, or paste your data on the right and press Use this
+First, say what you predict from:
+
+- **One input**: for example, the price of a car from its km.
+- **Several inputs**: for example, the price of a car from its km, its age and
+  its power.
+
+Then choose a file on the left, or paste your data on the right and press Use this
 data. Both work the same way.
 
 - **Files**: click a folder to open it, or a file to use it. In WSL, the Windows
@@ -33,7 +39,8 @@ data. Both work the same way.
 - **Pasted data**: type it, or copy it from another program, such as cells from
   a spreadsheet.
 
-The data needs at least 2 columns of numbers and 2 rows:
+The data needs at least 2 rows, and 2 columns of numbers. For several inputs, it
+needs at least 3 columns:
 
 ```csv
 size,price
@@ -47,17 +54,20 @@ size,price
 - Write decimals with a point, such as `1234.5`.
 - Columns with other text are hidden, and the bar at the bottom says why.
 
-### 2. Choose X and Y
+### 2. Choose the columns
 
 ![The screen to choose and name the columns](columns.png)
 
-X is the number you know, such as km or age. Y is the number to predict, such as
-price. You can change their names. Check the table to see that your data was read
-correctly, then press Continue.
+- **One input**: X is the number you know, and Y is the number to predict.
+- **Several inputs**: check all the numbers you know. Y is the number to
+  predict.
+
+You can change the names, and also change your mind about the number of inputs.
+Check the table to see that your data was read correctly, then press Continue.
 
 ### 3. Train
 
-Press Train to find the line that is closest to the data.
+Press Train to learn from the data.
 
 - **Learning rate**: the size of each training step. If training fails, try a
   smaller one.
@@ -71,14 +81,29 @@ result.
 | Value | Meaning |
 | --- | --- |
 | theta0 | The estimate when X is 0 |
-| theta1 | How much the estimate changes when X grows by 1 |
+| theta1 | How much the estimate changes when the input grows by 1 |
 | R² score | How well the line fits: 1 is perfect, 0 is no better than the average |
 | Typical error | How far the estimates usually are from the data, in the unit of Y |
 
 ### 5. Predict
 
-Type a value of X. The estimated Y appears while you type, and as a diamond on
-the graph. Estimates far away from your data are less reliable.
+Type what you know. The estimated Y appears while you type, and as a diamond on
+the graph if there is one input. Estimates far away from your data are less
+reliable.
+
+### With several inputs
+
+![The app with three inputs](several-inputs.png)
+
+There is one theta for each input: how much the estimate changes when this input
+grows by 1 and the others stay the same. To predict, fill in all the fields.
+
+Several inputs cannot be drawn as one line, so the graph compares the estimate
+of each row with its real value. The closer the points are to the line, the
+better.
+
+If two inputs say almost the same thing, such as km and miles, the estimates are
+still good, but their separate thetas mean little.
 
 ### Use other data
 
@@ -102,10 +127,8 @@ it already exists.
 | Load model | `theta.csv` |
 | Export graph as SVG | `plot.svg` |
 
-## Limits
-
-The app works with one input. For several inputs, use
-[`Trainer::fit_multi`](../README.md#several-inputs) from the library.
+A saved model can only be loaded with the same number of inputs. The car price
+programs can use models with one input.
 
 ## The code
 
