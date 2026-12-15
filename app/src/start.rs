@@ -15,7 +15,7 @@ const EXAMPLE: &str = "For example:\n\nkm, price\n15000, 9100\n32000, 8300\n4800
 pub fn show(ui: &mut Ui, state: &mut State) {
     ui.add_space(16.0);
     ui.vertical_centered(|ui| {
-        ui.heading("ML Regression");
+        theme::welcome(ui, "ML Regression");
         ui.label("Learn from your data and make predictions, without writing code.");
         if !state.x.is_empty() && ui.button("Back to the graph").clicked() {
             state.show_work();

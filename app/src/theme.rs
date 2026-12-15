@@ -144,3 +144,18 @@ pub fn choice(ui: &mut Ui, chosen: bool, text: &str) -> bool {
         .min_size([130.0, 30.0].into());
     ui.add(button).clicked()
 }
+
+/// The name of the app, with a yellow dot.
+pub fn brand(ui: &mut Ui) {
+    let (dot, _) = ui.allocate_exact_size([14.0, 14.0].into(), Sense::hover());
+    ui.painter().circle_filled(dot.center(), 6.0, YELLOW);
+    ui.strong("ML Regression");
+}
+
+/// The large title of the start screen, with a yellow line below it.
+pub fn welcome(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).size(34.0).strong());
+    let (line, _) = ui.allocate_exact_size([72.0, 4.0].into(), Sense::hover());
+    ui.painter().rect_filled(line, 2.0, YELLOW);
+    ui.add_space(6.0);
+}

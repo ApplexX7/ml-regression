@@ -64,6 +64,8 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
+            theme::brand(ui);
+            ui.add_space(8.0);
             if self.state.screen != Screen::Start && ui.button("New data").clicked() {
                 self.state.show_start();
             }
