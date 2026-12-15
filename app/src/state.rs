@@ -1,15 +1,14 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
+use crate::folder::Folder;
 use crate::table::Table;
 use ml_regression::{Model, Plot, Trainer};
+use std::env;
 use std::fs;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
-
-/// Opened automatically if it exists.
-const DEFAULT_DATASET: &str = "data.csv";
 
 /// Where the model is saved. The car price programs use the same file.
 pub const THETA_FILE: &str = "theta.csv";
@@ -19,6 +18,8 @@ pub const PLOT_FILE: &str = "plot.svg";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    /// Choose the data.
+    Start,
     /// Choose and name X and Y.
     Columns,
     /// Train, predict and see the graph.
@@ -34,8 +35,8 @@ pub struct Message {
 
 pub struct State {
     pub screen: Screen,
-    /// The text of the file field. It can differ from the opened file.
-    pub path: String,
+    /// The folder shown on the start screen.
+    pub folder: Folder,
     /// All the columns of the data.
     pub table: Table,
     /// Where the data comes from, such as the name of the file.
@@ -63,19 +64,20 @@ pub struct State {
 }
 
 impl State {
-    /// Starts with `data.csv` if it exists, or without data.
+    /// Starts by asking for data, in the folder where the app was started.
     pub fn new() -> Self {
         let mut state = Self::empty();
-        if Path::new(DEFAULT_DATASET).exists() {
-            state.open();
+        match env::current_dir() {
+            Ok(folder) => state.open_folder(&folder),
+            Err(e) => state.error(format!("Cannot open the current folder: {e}")),
         }
         state
     }
 
     fn empty() -> Self {
         Self {
-            screen: Screen::Work,
-            path: DEFAULT_DATASET.to_string(),
+            screen: Screen::Start,
+            folder: Folder::default(),
             table: Table::default(),
             source: String::new(),
             x_index: 0,
@@ -91,16 +93,18 @@ impl State {
             training: None,
             input: String::new(),
             message: Message {
-                text: "Open a CSV file to start".to_string(),
+                text: "Choose a file to start".to_string(),
                 is_error: false,
             },
         }
     }
 
-    /// Opens the file of the file field.
-    pub fn open(&mut self) {
-        let path = self.path.trim().to_string();
-        self.open_file(Path::new(&path));
+    /// Shows another folder. If it cannot be read, the current one stays.
+    pub fn open_folder(&mut self, path: &Path) {
+        match Folder::read(path) {
+            Ok(folder) => self.folder = folder,
+            Err(e) => self.error(format!("Cannot open {}: {e}", path.display())),
+        }
     }
 
     pub fn open_file(&mut self, path: &Path) {
@@ -126,6 +130,11 @@ impl State {
         self.model = None;
         self.training = None;
         self.show_columns();
+    }
+
+    pub fn show_start(&mut self) {
+        self.screen = Screen::Start;
+        self.info("Choose other data".to_string());
     }
 
     pub fn show_columns(&mut self) {
@@ -386,6 +395,15 @@ mod tests {
         state.use_columns();
         assert_eq!(state.y, [5.0, 6.0]);
         assert!(state.model.is_none());
+    }
+
+    #[test]
+    fn keeps_the_folder_if_another_one_cannot_be_read() {
+        let mut state = State::empty();
+        state.open_folder(&std::env::temp_dir());
+        state.open_folder(Path::new("does-not-exist"));
+        assert!(state.message.is_error);
+        assert_eq!(state.folder.path, std::env::temp_dir());
     }
 
     #[test]

@@ -1,10 +1,10 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
-use crate::columns;
 use crate::state::{PLOT_FILE, Screen, State, THETA_FILE};
+use crate::{columns, start};
 use eframe::egui::{
-    self, Align2, Button, CentralPanel, Color32, DragValue, Grid, Panel, RichText, TextEdit, Ui,
-    Window,
+    self, Align, Align2, Button, CentralPanel, Color32, DragValue, Grid, Layout, Panel, RichText,
+    TextEdit, Ui, Window,
 };
 use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
@@ -47,34 +47,32 @@ impl App {
     pub fn new() -> Self {
         Self {
             state: State::new(),
-            help_is_open: true,
+            help_is_open: false,
         }
     }
 
-    fn file_bar(&mut self, ui: &mut Ui) {
+    fn top_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.label("File");
-            let field = ui.add(TextEdit::singleline(&mut self.state.path).desired_width(300.0));
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Open").clicked() || enter {
-                self.state.open();
+            if self.state.screen != Screen::Start && ui.button("New data").clicked() {
+                self.state.show_start();
             }
-
-            ui.separator();
-            if self.state.screen == Screen::Work && !self.state.x.is_empty() {
+            if self.state.screen == Screen::Work {
                 if ui.button("Columns").clicked() {
                     self.state.show_columns();
                 }
-                ui.label(format!(
-                    "{} by {}",
-                    self.state.y_column, self.state.x_column
-                ));
+                let State {
+                    source,
+                    x_column,
+                    y_column,
+                    ..
+                } = &self.state;
+                ui.label(format!("{source}: {y_column} by {x_column}"));
             }
-
-            ui.separator();
-            if ui.button("Help").clicked() {
-                self.help_is_open = !self.help_is_open;
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button("Help").clicked() {
+                    self.help_is_open = !self.help_is_open;
+                }
+            });
         });
     }
 
@@ -233,16 +231,10 @@ impl App {
                 ui.separator();
                 self.files(ui);
             });
-        CentralPanel::default().show(ui, |ui| {
-            if self.state.x.is_empty() {
-                ui.centered_and_justified(|ui| ui.label("Open a CSV file to see its data here"));
-            } else {
-                self.graph(ui);
-            }
-        });
+        CentralPanel::default().show(ui, |ui| self.graph(ui));
     }
 
-    /// The window that explains the app. It opens at the start.
+    /// The window that explains the app.
     fn help(&mut self, ui: &mut Ui) {
         Window::new("Help")
             .open(&mut self.help_is_open)
@@ -278,9 +270,12 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        Panel::top("file").show(ui, |ui| self.file_bar(ui));
+        Panel::top("top").show(ui, |ui| self.top_bar(ui));
         Panel::bottom("message").show(ui, |ui| self.message_bar(ui));
         match self.state.screen {
+            Screen::Start => {
+                CentralPanel::default().show(ui, |ui| start::show(ui, &mut self.state));
+            }
             Screen::Columns => {
                 CentralPanel::default().show(ui, |ui| columns::show(ui, &mut self.state));
             }

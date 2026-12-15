@@ -1,6 +1,8 @@
 //! A window to explore linear regression on any CSV file.
 
 mod columns;
+mod folder;
+mod start;
 mod state;
 mod table;
 mod ui;
