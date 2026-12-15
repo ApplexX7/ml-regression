@@ -8,7 +8,7 @@ repository = "https://github.com/ApplexX7/ml-regression"
 keywords = ["linear-regression", "gradient-descent", "machine-learning", "statistics"]
 categories = ["mathematics", "science"]
 # Only the library is published, not the car-price programs.
-include = ["/src/*.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src/*.rs", "/README.md", "/LICENSE"]
 
 [package.metadata.docs.rs]
 all-features = true
