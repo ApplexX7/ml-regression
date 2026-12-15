@@ -202,9 +202,9 @@ impl App {
                 self.state.load_model(THETA_FILE);
             }
         });
-        let has_data = !self.state.x.is_empty();
+        let has_graph = !self.state.has_several_inputs() || self.state.model.is_some();
         if ui
-            .add_enabled(has_data, Button::new("Export graph as SVG"))
+            .add_enabled(has_graph, Button::new("Export graph as SVG"))
             .clicked()
         {
             self.state.export_plot(PLOT_FILE);
@@ -250,6 +250,32 @@ impl App {
             });
     }
 
+    /// Several inputs cannot be drawn as a line, so this graph compares the
+    /// estimates with the real values.
+    fn comparison(&self, ui: &mut Ui) {
+        let state = &self.state;
+        let (Some(points), Some(line)) = (state.comparison(), state.perfect_line()) else {
+            let text = "Press Train to compare the estimates with the real values";
+            ui.centered_and_justified(|ui| ui.label(text));
+            return;
+        };
+        let colors = Colors::new(ui.visuals().dark_mode);
+        Plot::new(format!("comparison {}", state.data_version))
+            .x_axis_label(format!("Real {}", state.y_column))
+            .y_axis_label(format!("Estimated {}", state.y_column))
+            .x_grid_spacer(grid)
+            .y_grid_spacer(grid)
+            .legend(Legend::default())
+            .show(ui, |plot| {
+                plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
+                plot.line(
+                    Line::new("Perfect estimate", line.to_vec())
+                        .width(2.0)
+                        .color(colors.line),
+                );
+            });
+    }
+
     /// The screen to train, predict and see the graph.
     fn work(&mut self, ui: &mut Ui) {
         Panel::left("controls")
@@ -266,7 +292,13 @@ impl App {
                     self.files(ui);
                 });
             });
-        CentralPanel::default().show(ui, |ui| self.graph(ui));
+        CentralPanel::default().show(ui, |ui| {
+            if self.state.has_several_inputs() {
+                self.comparison(ui);
+            } else {
+                self.graph(ui);
+            }
+        });
     }
 
     /// The window that explains the app.

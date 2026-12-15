@@ -273,6 +273,24 @@ impl State {
         Some([min, max].map(|x| [x, model.estimate(x)]))
     }
 
+    pub fn has_several_inputs(&self) -> bool {
+        self.x_columns.len() > 1
+    }
+
+    /// The point `[real y, estimated y]` of each row, if the model is trained.
+    pub fn comparison(&self) -> Option<Vec<[f64; 2]>> {
+        let model = self.model.as_ref()?;
+        let rows = self.x.iter().zip(&self.y);
+        rows.map(|(x, &y)| Some([y, model.estimate(x).ok()?]))
+            .collect()
+    }
+
+    /// Both ends of the line where the estimate is equal to the real value.
+    pub fn perfect_line(&self) -> Option<[[f64; 2]; 2]> {
+        let (min, max) = limits(&self.y)?;
+        Some([[min, min], [max, max]])
+    }
+
     /// The estimate for the numbers in the prediction fields, or `None` if one
     /// of them is not a number. Before training, the estimate is 0.
     pub fn prediction(&self) -> Option<f64> {
@@ -324,14 +342,28 @@ impl State {
         }
     }
 
-    /// Saves the graph as an image, with the line if the model is trained.
+    /// Saves the graph as an image. With one input, it has the line if the model
+    /// is trained. With several inputs, it compares the estimates with the data.
     pub fn export_plot(&mut self, path: &str) {
-        let x_column = self.x_columns.join(", ");
-        let svg = Plot::new()
-            .title(format!("{} by {x_column}", self.y_column))
-            .x_label(x_column)
-            .y_label(&self.y_column)
-            .to_svg(&self.first_input(), &self.y, self.single_model().as_ref());
+        let y_column = &self.y_column;
+        let svg = if self.has_several_inputs() {
+            let Some(points) = self.comparison() else {
+                return self.error("Train the model before exporting the graph".to_string());
+            };
+            let (real, estimated): (Vec<_>, Vec<_>) = points.iter().map(|&[x, y]| (x, y)).unzip();
+            Plot::new()
+                .title(format!("Estimated and real {y_column}"))
+                .x_label(format!("Real {y_column}"))
+                .y_label(format!("Estimated {y_column}"))
+                .to_svg(&real, &estimated, None)
+        } else {
+            let x_column = self.x_columns.join(", ");
+            Plot::new()
+                .title(format!("{y_column} by {x_column}"))
+                .x_label(x_column)
+                .y_label(y_column)
+                .to_svg(&self.first_input(), &self.y, self.single_model().as_ref())
+        };
         let result = svg
             .map_err(|e| e.to_string())
             .and_then(|svg| fs::write(path, svg).map_err(|e| e.to_string()));
@@ -625,5 +657,30 @@ mod tests {
         let mut empty = State::empty();
         empty.export_plot(image.path());
         assert!(empty.message.is_error);
+    }
+
+    #[test]
+    fn compares_estimates_with_real_values() {
+        let image = TempFile::new("comparison.svg", b"");
+        let mut state = State::empty();
+        state.x_columns = vec!["a".to_string(), "b".to_string()];
+        state.y_column = "price".to_string();
+        state.x = vec![vec![1.0, 1.0], vec![2.0, 3.0]];
+        state.y = vec![10.0, 20.0];
+        assert_eq!(state.comparison(), None);
+        state.export_plot(image.path());
+        assert!(state.message.is_error);
+
+        state.model = Some(MultiModel {
+            theta0: 1.0,
+            thetas: vec![2.0, 4.0],
+        });
+        assert_eq!(state.comparison(), Some(vec![[10.0, 7.0], [20.0, 17.0]]));
+        assert_eq!(state.perfect_line(), Some([[10.0, 10.0], [20.0, 20.0]]));
+        // These only make sense with one input.
+        assert_eq!((state.line(), state.predicted_point()), (None, None));
+        state.export_plot(image.path());
+        let svg = fs::read_to_string(image.path()).unwrap();
+        assert!(svg.contains("Estimated price") && svg.contains("Real price"));
     }
 }
