@@ -6,7 +6,7 @@ use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, Color32, DragValue, Grid, Layout, Panel, RichText,
     ScrollArea, TextEdit, Theme, Ui, Window,
 };
-use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
+use egui_plot::{Corner, GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
 
 const HELP: [(&str, &str); 7] = [
@@ -271,7 +271,7 @@ impl App {
             .y_axis_label(format!("Estimated {}", state.y_column))
             .x_grid_spacer(grid)
             .y_grid_spacer(grid)
-            .legend(Legend::default())
+            .legend(Legend::default().position(Corner::LeftTop))
             .show(ui, |plot| {
                 plot.points(Points::new("Data", points).radius(4.0).color(colors.data));
                 plot.line(
