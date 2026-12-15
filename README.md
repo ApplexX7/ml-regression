@@ -138,12 +138,8 @@ use.
 ![The cars as points, with the regression line](car-price/graph.svg)
 
 To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
-and run:
-
-```sh
-cargo run --bin train
-cargo run --bin predict
-```
+and follow the steps in [its README](car-price/README.md#run-it). They include a
+small dataset to copy.
 
 ## License
 
