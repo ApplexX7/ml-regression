@@ -4,7 +4,7 @@ use crate::state::{PLOT_FILE, Screen, State, THETA_FILE};
 use crate::{columns, start};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, Color32, DragValue, Grid, Layout, Panel, RichText,
-    TextEdit, Ui, Window,
+    TextEdit, Theme, Ui, Window,
 };
 use egui_plot::{GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
@@ -71,6 +71,14 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Help").clicked() {
                     self.help_is_open = !self.help_is_open;
+                }
+                let (text, theme) = if ui.visuals().dark_mode {
+                    ("Light mode", Theme::Light)
+                } else {
+                    ("Dark mode", Theme::Dark)
+                };
+                if ui.button(text).clicked() {
+                    ui.ctx().set_theme(theme);
                 }
             });
         });
