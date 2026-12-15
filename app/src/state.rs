@@ -35,6 +35,8 @@ pub struct State {
     pub model: Option<Model>,
     /// Receives the result of the training that runs in the background.
     training: Option<Receiver<Result<Model, ml_regression::Error>>>,
+    /// The text of the prediction field.
+    pub input: String,
     pub message: Message,
 }
 
@@ -62,6 +64,7 @@ impl State {
             iterations: 10_000,
             model: None,
             training: None,
+            input: String::new(),
             message: Message {
                 text: "Open a CSV file to start".to_string(),
                 is_error: false,
@@ -177,6 +180,14 @@ impl State {
         let min = self.x.iter().copied().reduce(f64::min)?;
         let max = self.x.iter().copied().reduce(f64::max)?;
         Some([min, max].map(|x| [x, model.estimate(x)]))
+    }
+
+    /// The point `[x, estimate]` for the number in the prediction field, or
+    /// `None` if it is not a number. Before training, the estimate is 0.
+    pub fn prediction(&self) -> Option<[f64; 2]> {
+        let x: f64 = self.input.trim().parse().ok()?;
+        let y = self.model.unwrap_or_default().estimate(x);
+        (x.is_finite() && y.is_finite()).then_some([x, y])
     }
 
     fn info(&mut self, text: String) {
@@ -333,5 +344,21 @@ mod tests {
             theta1: 2.0,
         });
         assert_eq!(state.line(), Some([[1.0, 3.0], [4.0, 9.0]]));
+    }
+
+    #[test]
+    fn predicts_numbers_only() {
+        let mut state = State::empty();
+        state.input = " 10 ".to_string();
+        assert_eq!(state.prediction(), Some([10.0, 0.0]));
+        state.model = Some(Model {
+            theta0: 1.0,
+            theta1: 2.0,
+        });
+        assert_eq!(state.prediction(), Some([10.0, 21.0]));
+        for input in ["", "abc", "NaN", "inf"] {
+            state.input = input.to_string();
+            assert_eq!(state.prediction(), None, "{input}");
+        }
     }
 }

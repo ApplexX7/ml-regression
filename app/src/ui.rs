@@ -2,9 +2,9 @@
 
 use crate::state::State;
 use eframe::egui::{
-    self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, TextEdit, Ui,
+    self, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Panel, RichText, TextEdit, Ui,
 };
-use egui_plot::{Legend, Line, Plot, PlotPoints, Points};
+use egui_plot::{Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use std::time::Duration;
 
 pub struct App {
@@ -100,6 +100,25 @@ impl App {
         });
     }
 
+    fn prediction(&mut self, ui: &mut Ui) {
+        ui.heading("Prediction");
+        ui.horizontal(|ui| {
+            ui.label(&self.state.x_column);
+            ui.add(TextEdit::singleline(&mut self.state.input).desired_width(120.0));
+        });
+        if let Some([_, y]) = self.state.prediction() {
+            let text = format!("{} = {}", self.state.y_column, number(y));
+            ui.label(RichText::new(text).strong().size(18.0));
+            if self.state.model.is_none() {
+                ui.label("Train the model to get a real estimate");
+            }
+        } else if self.state.input.trim().is_empty() {
+            ui.label("Type a value to get an estimate");
+        } else {
+            ui.colored_label(ui.visuals().error_fg_color, "This is not a number");
+        }
+    }
+
     fn graph(&self, ui: &mut Ui) {
         let state = &self.state;
         let colors = Colors::new(ui.visuals().dark_mode);
@@ -110,6 +129,7 @@ impl App {
             .map(|(&x, &y)| [x, y])
             .collect();
         let line = state.line();
+        let prediction = state.prediction().filter(|_| state.model.is_some());
 
         // A new name for each dataset makes the graph fit the new data.
         Plot::new(format!("graph {}", state.data_version))
@@ -123,6 +143,14 @@ impl App {
                         Line::new("Regression line", line.to_vec())
                             .width(2.0)
                             .color(colors.line),
+                    );
+                }
+                if let Some(point) = prediction {
+                    plot.points(
+                        Points::new("Prediction", vec![point])
+                            .shape(MarkerShape::Diamond)
+                            .radius(8.0)
+                            .color(colors.prediction),
                     );
                 }
             });
@@ -148,6 +176,8 @@ impl eframe::App for App {
                 self.training(ui);
                 ui.separator();
                 self.result(ui);
+                ui.separator();
+                self.prediction(ui);
             });
         CentralPanel::default().show(ui, |ui| self.graph(ui));
     }
@@ -157,6 +187,7 @@ impl eframe::App for App {
 struct Colors {
     data: Color32,
     line: Color32,
+    prediction: Color32,
 }
 
 impl Colors {
@@ -165,11 +196,13 @@ impl Colors {
             Self {
                 data: Color32::from_rgb(51, 140, 237),
                 line: Color32::from_rgb(231, 102, 36),
+                prediction: Color32::from_rgb(0, 168, 136),
             }
         } else {
             Self {
                 data: Color32::from_rgb(37, 125, 224),
                 line: Color32::from_rgb(244, 114, 48),
+                prediction: Color32::from_rgb(0, 184, 148),
             }
         }
     }
