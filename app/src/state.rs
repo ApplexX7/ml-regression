@@ -2,6 +2,7 @@
 //! everything can be tested without opening a window.
 
 use crate::folder::Folder;
+use crate::kind::ModelKind;
 use crate::table::{Column, Table};
 use ml_regression::{Error, Loss, Model, MultiModel, Plot, Trainer};
 use std::env;
@@ -45,8 +46,7 @@ pub struct State {
     pub source: String,
     /// The chosen columns, as positions in the table.
     pub x_index: usize,
-    /// Whether to predict from several inputs instead of one.
-    pub several: bool,
+    pub kind: ModelKind,
     /// With several inputs: whether each column of the table is an input.
     pub selected: Vec<bool>,
     pub y_index: usize,
@@ -93,7 +93,7 @@ impl State {
             table: Table::default(),
             source: String::new(),
             x_index: 0,
-            several: false,
+            kind: ModelKind::default(),
             selected: Vec::new(),
             y_index: 1,
             x_columns: Vec::new(),
@@ -172,7 +172,7 @@ impl State {
 
     /// The positions of the inputs in the table.
     fn chosen_inputs(&self) -> Vec<usize> {
-        if !self.several {
+        if !self.kind.has_several_inputs() {
             return vec![self.x_index];
         }
         let columns = 0..self.table.columns.len();
@@ -183,11 +183,12 @@ impl State {
 
     /// Why the chosen columns cannot be used, if there is a problem.
     pub fn columns_problem(&self) -> Option<&'static str> {
-        if self.several && self.table.columns.len() < 3 {
-            Some("Your data has only 2 columns of numbers. Choose One input.")
-        } else if self.several && self.chosen_inputs().len() < 2 {
+        let several = self.kind.has_several_inputs();
+        if several && self.table.columns.len() < 3 {
+            Some("Your data has only 2 columns of numbers. Choose Linear regression.")
+        } else if several && self.chosen_inputs().len() < 2 {
             Some("Choose at least 2 inputs")
-        } else if !self.several && self.x_index == self.y_index {
+        } else if !several && self.x_index == self.y_index {
             Some("X and Y must be different columns")
         } else {
             None
@@ -730,7 +731,7 @@ mod tests {
         // price = 1000 - 2 * km - 50 * age
         let text = "km,age,price\n10,1,930\n20,5,710\n40,2,820\n80,9,390\n";
         let mut state = State::empty();
-        state.several = true;
+        state.kind = ModelKind::MultipleLinear;
         state.load(text, "test");
         state.use_columns();
         assert_eq!(state.x_columns, ["km", "age"]);
@@ -750,7 +751,7 @@ mod tests {
         assert_eq!(state.columns_problem(), None);
         state.x_index = state.y_index;
         assert!(state.columns_problem().unwrap().contains("different"));
-        state.several = true;
+        state.kind = ModelKind::MultipleLinear;
         assert_eq!(state.columns_problem(), None);
         state.selected[0] = false;
         assert!(

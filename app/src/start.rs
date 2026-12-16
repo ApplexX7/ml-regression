@@ -1,6 +1,7 @@
 //! The first screen: choose the data.
 
 use crate::folder::name;
+use crate::kind::ModelKind;
 use crate::state::State;
 use crate::theme;
 use eframe::egui::{ScrollArea, TextEdit, Ui};
@@ -22,8 +23,8 @@ pub fn show(ui: &mut Ui, state: &mut State) {
         }
     });
     ui.add_space(16.0);
-    theme::card(ui, "What do you predict from?", |ui| {
-        choose_kind(ui, &mut state.several);
+    theme::card(ui, "Choose a model", |ui| {
+        choose_kind(ui, &mut state.kind);
     });
     ui.add_space(8.0);
     ui.columns(2, |columns| {
@@ -34,21 +35,16 @@ pub fn show(ui: &mut Ui, state: &mut State) {
     });
 }
 
-/// Asks whether to predict from one number or from several.
-pub fn choose_kind(ui: &mut Ui, several: &mut bool) {
+/// Asks which model to use.
+pub fn choose_kind(ui: &mut Ui, chosen: &mut ModelKind) {
     ui.horizontal(|ui| {
-        if theme::choice(ui, !*several, "One input") {
-            *several = false;
-        }
-        if theme::choice(ui, *several, "Several inputs") {
-            *several = true;
+        for kind in ModelKind::ALL {
+            if theme::choice(ui, *chosen == kind, kind.name()) {
+                *chosen = kind;
+            }
         }
     });
-    ui.label(if *several {
-        "For example, the price of a car from its km, its age and its power"
-    } else {
-        "For example, the price of a car from its km"
-    });
+    ui.label(chosen.description());
 }
 
 fn choose_file(ui: &mut Ui, state: &mut State) {

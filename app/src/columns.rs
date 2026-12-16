@@ -12,8 +12,8 @@ const PREVIEW_ROWS: usize = 10;
 pub fn show(ui: &mut Ui, state: &mut State) {
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.add_space(8.0);
-        theme::card(ui, "What do you predict from?", |ui| {
-            choose_kind(ui, &mut state.several);
+        theme::card(ui, "Choose a model", |ui| {
+            choose_kind(ui, &mut state.kind);
         });
         ui.add_space(8.0);
         theme::card(ui, "Choose the columns", |ui| choose_columns(ui, state));
@@ -29,7 +29,7 @@ fn choose_columns(ui: &mut Ui, state: &mut State) {
         .num_columns(4)
         .spacing([16.0, 12.0])
         .show(ui, |ui| {
-            if !state.several {
+            if !state.kind.has_several_inputs() {
                 ui.strong("X");
                 ui.label("What you know, such as km, age or size");
                 choose(ui, "x", &mut state.table, &mut state.x_index);
@@ -40,7 +40,7 @@ fn choose_columns(ui: &mut Ui, state: &mut State) {
             choose(ui, "y", &mut state.table, &mut state.y_index);
             ui.end_row();
         });
-    if state.several {
+    if state.kind.has_several_inputs() {
         ui.add_space(8.0);
         choose_inputs(ui, state);
     }
