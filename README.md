@@ -239,4 +239,7 @@ What we plan to add next:
 
 - [ ] Logistic regression, to predict yes or no, such as "will this customer
   buy?"
+- [ ] A desktop app to download and install on Linux, macOS and Windows, without
+  Rust
 - [ ] Edit the data in a table, inside the app
+- [ ] More machine learning models
