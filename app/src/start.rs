@@ -68,7 +68,7 @@ fn choose_file(ui: &mut Ui, state: &mut State) {
             open_folder = Some(parent.to_path_buf());
         }
         if let Some(home) = env::home_dir()
-            && ui.button("Home").clicked()
+            && ui.button("Home folder").clicked()
         {
             open_folder = Some(home);
         }
