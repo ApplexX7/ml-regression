@@ -129,6 +129,44 @@ jobs:
           pgrep -l ml-regression
           screencapture -x screenshot-macos.png || true
 
+      - name: Install and remove the app with the script
+        if: runner.os != 'Windows'
+        run: |
+          # The same as for users, with the installers of this build.
+          (cd out && shasum -a 256 ML-* > checksums.txt)
+          export ML_REGRESSION_DOWNLOADS="file://$PWD/out"
+          if [ "$RUNNER_OS" = Linux ]; then
+            shellcheck install.sh
+            app="$HOME/.local/bin/ml-regression-app"
+            sh < install.sh
+            desktop-file-validate ~/.local/share/applications/ml-regression-app.desktop
+            # 124: the app was still open when its time was over.
+            code=0
+            xvfb-run -a timeout 8 "$app" || code=$?
+            test "$code" = 124
+          else
+            pkill ml-regression || true
+            app="/Applications/ML Regression.app"
+            rm -rf "$app"
+            sh < install.sh
+            codesign --verify --deep --strict "$app"
+            open "$app"
+            sleep 10
+            pgrep -l ml-regression
+            pkill ml-regression
+          fi
+          test -e "$app"
+          # A second time, as for an update.
+          sh < install.sh
+          test -e "$app"
+          sh -s -- --uninstall < install.sh
+          test ! -e "$app"
+          # A damaged download must not be installed.
+          sed 's/^......../00000000/' out/checksums.txt > damaged && mv damaged out/checksums.txt
+          if sh < install.sh; then exit 1; fi
+          test ! -e "$app"
+          rm out/checksums.txt
+
       - name: Prepare and test the file for Homebrew
         if: runner.os == 'macOS'
         env:
