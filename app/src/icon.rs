@@ -58,6 +58,7 @@ pub fn paint(painter: &Painter, rect: Rect, parts: Parts) {
 fn thick_line(painter: &Painter, start: Pos2, end: Pos2, width: f32) {
     painter.line_segment([start, end], Stroke::new(width, INK));
     for end in [start, end] {
-        painter.circle_filled(pos2(end.x, end.y), width / 2.0, INK);
+        // The soft edge of a line is inside its width, but outside for a circle.
+        painter.circle_filled(pos2(end.x, end.y), width / 2.0 - 0.5, INK);
     }
 }
