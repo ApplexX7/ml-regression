@@ -3,7 +3,9 @@
 mod columns;
 mod folder;
 mod home;
+mod icon;
 mod kind;
+mod splash;
 mod start;
 mod state;
 mod table;

@@ -1,5 +1,6 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
+use crate::splash::Splash;
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
 use crate::{columns, home, start, theme};
 use eframe::egui::{
@@ -60,6 +61,7 @@ const HELP: [(&str, &str); 8] = [
 pub struct App {
     state: State,
     help_is_open: bool,
+    splash: Splash,
 }
 
 impl App {
@@ -67,6 +69,7 @@ impl App {
         Self {
             state: State::new(),
             help_is_open: false,
+            splash: Splash::default(),
         }
     }
 
@@ -378,6 +381,9 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if !self.splash.show(ui) {
+            return;
+        }
         Panel::top("top").show(ui, |ui| self.top_bar(ui));
         Panel::bottom("message").show(ui, |ui| self.message_bar(ui));
         match self.state.screen {

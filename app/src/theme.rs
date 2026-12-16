@@ -1,5 +1,6 @@
 //! The look of the app: yellow, with a dark and a light mode.
 
+use crate::icon;
 use eframe::egui::{
     Button, Color32, Context, CornerRadius, FontId, Frame, RichText, Sense, Stroke, Style,
     TextStyle, Theme, Ui,
@@ -7,7 +8,7 @@ use eframe::egui::{
 
 pub const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
 /// Text on yellow. White or gray would be hard to read there.
-const INK: Color32 = Color32::from_rgb(28, 25, 14);
+pub const INK: Color32 = Color32::from_rgb(28, 25, 14);
 
 struct Palette {
     background: Color32,
@@ -146,10 +147,10 @@ pub fn choice(ui: &mut Ui, chosen: bool, text: &str) -> bool {
     ui.add(button).clicked()
 }
 
-/// The name of the app, with a yellow dot.
+/// The icon and the name of the app.
 pub fn brand(ui: &mut Ui) {
-    let (dot, _) = ui.allocate_exact_size([14.0, 14.0].into(), Sense::hover());
-    ui.painter().circle_filled(dot.center(), 6.0, YELLOW);
+    let (rect, _) = ui.allocate_exact_size([20.0, 20.0].into(), Sense::hover());
+    icon::paint(ui.painter(), rect, icon::COMPLETE);
     ui.strong("ML Regression");
 }
 
@@ -175,4 +176,8 @@ pub fn card_color(ui: &Ui) -> Color32 {
 
 pub fn border_color(ui: &Ui) -> Color32 {
     palette(ui).border
+}
+
+pub fn strong_color(ui: &Ui) -> Color32 {
+    palette(ui).strong
 }
