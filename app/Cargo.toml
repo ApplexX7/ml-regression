@@ -16,3 +16,36 @@ ml-regression = { path = "..", features = ["csv", "plot"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+# The installers, made with `cargo packager --release` in this folder.
+[package.metadata.packager]
+product-name = "ML Regression"
+identifier = "io.github.applexx7.ml-regression"
+publisher = "ApplexX7"
+homepage = "https://github.com/ApplexX7/ml-regression"
+copyright = "Copyright (c) 2026 ApplexX7"
+long-description = "Learn from your data and make predictions with linear regression, without writing code."
+category = "Education"
+license-file = "../LICENSE"
+icons = ["icons/*.png", "icons/icon.ico", "icons/icon.icns"]
+binaries-dir = "../target/release"
+out-dir = "../target/installers"
+binaries = [{ path = "ml-regression-app", main = true }]
+
+[package.metadata.packager.macos]
+# Without a paid certificate. Macs with Apple chips refuse apps without any
+# signature.
+signing-identity = "-"
+minimum-system-version = "11.0"
+
+[package.metadata.packager.deb]
+package-name = "ml-regression"
+section = "education"
+depends = ["libc6", "libegl1", "libgl1", "libwayland-client0", "libx11-6", "libxcursor1", "libxi6", "libxkbcommon0", "libxkbcommon-x11-0"]
+
+[package.metadata.packager.appimage]
+libs = ["libxkbcommon-x11.so.0"]
+
+[package.metadata.packager.nsis]
+installer-icon = "icons/icon.ico"
+install-mode = "currentUser"

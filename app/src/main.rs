@@ -22,7 +22,7 @@ mod ui;
 use eframe::egui::ViewportBuilder;
 
 /// The name of the app for the system, which uses it to find the icon.
-const APP_ID: &str = "ml-regression";
+const APP_ID: &str = "ml-regression-app";
 const ICON: &[u8] = include_bytes!("../icons/256x256.png");
 
 fn main() -> eframe::Result {
