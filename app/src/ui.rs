@@ -15,22 +15,22 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-const HELP: [(&str, &str); 8] = [
+const HELP: [(&str, &str); 9] = [
     (
         "What is this?",
         "This app learns how one number depends on others, such as a price on a size, then \
-         makes predictions. This is called linear regression. It can use one input, or \
-         several at the same time.",
+         makes predictions. This is called linear regression. Linear \
+         regression uses one value, and multiple linear regression uses several.",
     ),
     (
-        "1. Choose your data",
-        "Choose a file, or paste your data. You need at least 2 columns of numbers and \
+        "1. Choose a model and your data",
+        "Choose a model on the home screen, then a file, or paste your data. You need at least 2 columns of numbers and \
          2 rows. The first line can contain the names of the columns. Write decimals with \
          a point: 1234.5",
     ),
     (
         "2. Choose the columns",
-        "With one input, X is the number you know. With several inputs, check all the numbers \
+        "X is the number you know. With multiple linear regression, check all the numbers \
          you know. Y is the number to predict. You can change the names.",
     ),
     (
@@ -59,6 +59,12 @@ const HELP: [(&str, &str); 8] = [
         "The graph",
         "With one input: your data and the line. With several inputs: the estimates and the \
          real values. The closer the points are to the line, the better.",
+    ),
+    (
+        "What is remembered",
+        "The theme, the last model, the last folder and the list of recent files, on this \
+         computer only. Pasted data is copied too. Turn this off with Remember, in the list of \
+         recent files.",
     ),
 ];
 
@@ -421,11 +427,10 @@ impl App {
                             ui.add_space(8.0);
                         }
                         ui.strong("Good to know");
-                        ui.label(format!(
-                    "Save model and Load model use {THETA_FILE}, and the graph is exported to \
-                     {PLOT_FILE}, in the folder where the app was started. Drag the graph to \
-                     move it, hold Ctrl and scroll to zoom, double-click to see everything."
-                ));
+                        ui.label(
+                            "Drag the graph to move it, hold Ctrl and scroll to zoom, double-click to see \
+                             everything. Screenshot saves a picture of the window.",
+                        );
                         ui.add_space(8.0);
                         ui.weak(concat!("ML Regression ", env!("CARGO_PKG_VERSION")));
                     });
