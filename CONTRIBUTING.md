@@ -27,11 +27,12 @@ The [to-do list](README.md#to-do) in the README has ideas to start with.
 
 ### The project
 
-| Folder | Content |
+| Path | Content |
 | --- | --- |
 | [`src`](src) | The library, published on crates.io |
 | [`app`](app/README.md) | The window, for people who do not write code |
 | [`car-price`](car-price/README.md) | A complete example of how to use the library |
+| [`install.sh`](install.sh) | Installs the app on Linux and macOS with one command |
 
 ### Checks
 
@@ -45,6 +46,23 @@ cargo test -p ml-regression
 ```
 
 The last one tests the library without its optional features.
+
+GitHub runs the same checks on Linux, Windows and macOS for every pull request. If
+the app changed, it also builds the installers, then installs and opens the app on
+each system. A change is merged only if everything passes.
+
+### Releases
+
+The installers are built by GitHub, never by hand:
+
+1. Set the version in [`Cargo.toml`](Cargo.toml), then push a tag with the same
+   number, such as `v1.4.3`.
+2. GitHub runs all the tests and builds the installers. If one system fails,
+   nothing is published.
+3. The installers, their checksums and the file for Homebrew are added to a draft
+   of the release. Write the notes and publish it.
+4. Copy `ml-regression.rb` from the release to the folder `Casks` of the
+   [Homebrew repository](https://github.com/ApplexX7/homebrew-tap).
 
 ### Guidelines
 
