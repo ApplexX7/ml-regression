@@ -2,15 +2,34 @@ name: Installers
 
 on:
   push:
-    branches: [desktop-app]
+    branches: [main]
     tags: ["v*"]
+    # Only for changes to the app. A tag always builds it.
+    paths:
+      - app/**
+      - src/**
+      - Cargo.*
+      - install.sh
+      - .github/workflows/**
+  pull_request:
+    paths:
+      - app/**
+      - src/**
+      - Cargo.*
+      - install.sh
+      - .github/workflows/**
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # No installer is built if a test fails on one of the systems.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: tests
     strategy:
       fail-fast: false
       matrix:
@@ -37,9 +56,6 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-
-      - name: Tests
-        run: cargo test --workspace --all-features
 
       - name: Build
         if: runner.os != 'macOS'

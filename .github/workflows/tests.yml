@@ -2,8 +2,10 @@ name: Tests
 
 on:
   push:
-    branches: [main, desktop-app]
+    branches: [main]
   pull_request:
+  # Lets the installers wait for these tests.
+  workflow_call:
 
 permissions:
   contents: read
