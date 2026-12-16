@@ -29,11 +29,12 @@ each other. Then it can estimate the price of a house it has never seen.
 
 There are three ways to use it:
 
-| | For | Start here |
-| --- | --- | --- |
-| **The app** | Everybody. Open a file, press Train, read the prediction | [Install the app](#install-the-app) |
-| **The library** | Rust programs. Published on [crates.io](https://crates.io/crates/ml-regression) as `ml-regression` | [The library](#the-library) |
-| **The command line** | Learning how it works, with four small example programs | [The car price example](#the-car-price-example) |
+- 📈 **[The app](#install-the-app)**, for everybody: open a file, press Train, read
+  the prediction
+- 📚 **[The library](#the-library)**, for Rust programs: published on
+  [crates.io](https://crates.io/crates/ml-regression) as `ml-regression`
+- 💻 **[The command line](#the-car-price-example)**, to learn how it works: four small
+  example programs
 
 Two models are available, and [more are planned](#to-do):
 
@@ -46,45 +47,86 @@ without another machine learning library, so you can read all of it in
 
 ## Contents
 
-- 📦 **[Install the app](#install-the-app)**
-  - <img src=".github/icons/windows.svg" width="16" height="16" alt=""> [Windows](#windows)
-  - <img src=".github/icons/apple.svg" width="16" height="16" alt=""> [macOS](#macos)
-  - <img src=".github/icons/homebrew.svg" width="16" height="16" alt=""> [Homebrew](#homebrew)
-  - <img src=".github/icons/linux.svg" width="16" height="16" alt=""> [Linux](#linux)
-  - <img src=".github/icons/ubuntu.svg" width="16" height="16" alt=""> <img src=".github/icons/debian.svg" width="16" height="16" alt=""> [Ubuntu and Debian](#ubuntu-and-debian)
-  - <img src=".github/icons/rust.svg" width="16" height="16" alt=""> [With Rust](#with-rust)
-  - ⚠️ [If your system shows a warning](#if-your-system-shows-a-warning)
-  - 🔄 [Update the app](#update-the-app)
-- 📈 **[Use the app](#the-app)**
-  - 🖼️ [Guide with pictures](app/README.md#use-it)
-- 📚 **[Use the library](#the-library)**
-  - ➕ [Add it to your project](#add-it-to-your-project)
-  - ▶️ [Usage](#usage)
-  - 📏 [Measure the loss](#measure-the-loss)
-  - 🔢 [Several inputs](#several-inputs)
-  - 🧩 [Optional features](#optional-features)
-- 🚗 **[The car price example](#the-car-price-example)**
-  - 💻 [Run it](#run-it)
-- 🛠️ **[Development](#development)**
-  - 🚀 [Start](#start)
-  - 🏗️ [How the project is built](#how-the-project-is-built)
-  - 🧪 [Run the tests](#run-the-tests)
-  - 🤝 [Contributing](#contributing)
-- 🗂️ **Resources**
-  - 📖 [All the documentation](#documentation)
-  - ✨ [What's new](#whats-new-in-143)
-  - 💡 [What you can use it for](#what-you-can-use-it-for)
-  - 🔒 [Security](#security)
-  - ⚖️ [License](#license)
-  - 📝 [To do](#to-do)
+Click a row to open or close it.
+
+<details>
+<summary>📦 <b>Install the app</b></summary>
+
+- ⬇️ [All the downloads](#install-the-app)
+- <img src=".github/icons/windows.svg" width="16" height="16" alt=""> [Windows](#windows)
+- <img src=".github/icons/apple.svg" width="16" height="16" alt=""> [macOS](#macos)
+- <img src=".github/icons/homebrew.svg" width="16" height="16" alt=""> [Homebrew](#homebrew)
+- <img src=".github/icons/linux.svg" width="16" height="16" alt=""> [Linux](#linux)
+- <img src=".github/icons/ubuntu.svg" width="16" height="16" alt=""> <img src=".github/icons/debian.svg" width="16" height="16" alt=""> [Ubuntu and Debian](#ubuntu-and-debian)
+- <img src=".github/icons/rust.svg" width="16" height="16" alt=""> [With Rust](#with-rust)
+- ⚠️ [If your system shows a warning](#if-your-system-shows-a-warning)
+- 🔄 [Update the app](#update-the-app)
+
+</details>
+
+<details>
+<summary>📈 <b>Use the app</b></summary>
+
+- 👀 [What it does](#the-app)
+- 🖼️ [Guide with pictures](app/README.md#use-it)
+
+</details>
+
+<details>
+<summary>📚 <b>Use the library</b></summary>
+
+- 🦀 [About the library](#the-library)
+- ➕ [Add it to your project](#add-it-to-your-project)
+- ▶️ [Usage](#usage)
+- 📏 [Measure the loss](#measure-the-loss)
+- 🔢 [Several inputs](#several-inputs)
+- 🧩 [Optional features](#optional-features)
+
+</details>
+
+<details>
+<summary>🚗 <b>The car price example</b></summary>
+
+- 📊 [About the example](#the-car-price-example)
+- 💻 [Run it](#run-it)
+
+</details>
+
+<details>
+<summary>🛠️ <b>Development</b></summary>
+
+- 🧭 [What you need](#development)
+- 🚀 [Start](#start)
+- 🏗️ [How the project is built](#how-the-project-is-built)
+- 🧪 [Run the tests](#run-the-tests)
+- 🤝 [Contributing](#contributing)
+
+</details>
+
+<details>
+<summary>🗂️ <b>Resources</b></summary>
+
+- 📖 [All the documentation](#documentation)
+- ✨ [What's new](#whats-new-in-143)
+- 💡 [What you can use it for](#what-you-can-use-it-for)
+- 🔒 [Security](#security)
+- ⚖️ [License](#license)
+- 📝 [To do](#to-do)
+
+</details>
 
 ## Install the app
 
-| System | Download | Or use a terminal |
-| --- | --- | --- |
-| <img src=".github/icons/windows.svg" width="16" height="16" alt=""> Windows 10 or 11 | [Installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe) | [PowerShell](#windows) |
-| <img src=".github/icons/apple.svg" width="16" height="16" alt=""> macOS 11 or newer | [Disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg) | [Homebrew](#homebrew) or [curl](#macos) |
-| <img src=".github/icons/linux.svg" width="16" height="16" alt=""> Linux, 64-bit Intel or AMD | [Package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb) or [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage) | [curl](#linux) or [apt](#ubuntu-and-debian) |
+- <img src=".github/icons/windows.svg" width="16" height="16" alt=""> **Windows 10 or 11**:
+  [installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe)
+  or [PowerShell](#windows)
+- <img src=".github/icons/apple.svg" width="16" height="16" alt=""> **macOS 11 or newer**:
+  [disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg),
+  [Homebrew](#homebrew) or [curl](#macos)
+- <img src=".github/icons/linux.svg" width="16" height="16" alt=""> **Linux, 64-bit Intel or AMD**:
+  [package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb),
+  [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage),
+  [curl](#linux) or [apt](#ubuntu-and-debian)
 
 Afterwards, open **ML Regression** from your list of apps.
 
@@ -209,12 +251,10 @@ It works without the internet, and your data stays on your computer. The
 
 Any data where you want to predict a number from other numbers:
 
-| Field | Inputs | Prediction |
-| --- | --- | --- |
-| Marketing | Ad budgets | Sales |
-| Real estate | Size, number of rooms | Price |
-| Education | Hours studied | Exam score |
-| Energy | Outside temperature | Electricity used |
+- **Marketing**: sales from ad budgets
+- **Real estate**: the price of a home from its size and number of rooms
+- **Education**: an exam score from the hours studied
+- **Energy**: the electricity used from the outside temperature
 
 It has the limits of linear regression:
 
@@ -258,12 +298,11 @@ The settings can be changed. These are the defaults:
 let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 ```
 
-| Method | Result |
-| --- | --- |
-| `Trainer::fit(&x, &y)` | Trains and returns a `Model` |
-| `Model::estimate(x)` | `theta0 + (theta1 * x)` |
-| `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
-| `Model::loss(loss, &x, &y)` | The errors of the model, 0 is a perfect fit. See [Measure the loss](#measure-the-loss) |
+- `Trainer::fit(&x, &y)` trains and returns a `Model`
+- `Model::estimate(x)` returns `theta0 + (theta1 * x)`
+- `Model::r_squared(&x, &y)` returns the R² score: 1 is a perfect fit
+- `Model::loss(loss, &x, &y)` returns the errors of the model: 0 is a perfect fit.
+  See [Measure the loss](#measure-the-loss)
 
 Every function, setting and error is described in the
 [API documentation](https://docs.rs/ml-regression).
@@ -350,10 +389,9 @@ iterations, and their separate thetas mean little.
 
 ### Optional features
 
-| Feature | What it adds | Dependency |
-| --- | --- | --- |
-| `csv` | Reads datasets, saves and loads trained models | `csv` |
-| `plot` | Draws the data and the regression line as an SVG image | `plotters` |
+- `csv` reads datasets, and saves and loads trained models. It uses the crate `csv`
+- `plot` draws the data and the regression line as an SVG image. It uses the crate
+  `plotters`
 
 ```sh
 cargo add ml-regression --features csv,plot
@@ -435,13 +473,28 @@ The first build of the app takes a while, because its window library is large.
 
 ### How the project is built
 
-| Path | Content |
-| --- | --- |
-| [`src`](src) | The library: training, models, losses, CSV files and plots |
-| [`app`](app/README.md#for-developers) | The app. It uses the library, and [egui](https://github.com/emilk/egui) for the window |
-| [`car-price`](car-price/README.md) | The four example programs for the command line |
-| [`install.sh`](install.sh) | The script that installs the app on Linux and macOS |
-| [`.github/workflows`](.github/workflows) | The tests and the installers, which GitHub runs |
+```text
+ml-regression
+├── src                  The library
+│   ├── lib.rs           Training and prediction with one input
+│   ├── multi.rs         The same with several inputs
+│   ├── loss.rs          The five losses
+│   ├── file.rs          CSV files and saved models
+│   ├── plot.rs          The graph as an SVG image
+│   └── error.rs         What can go wrong
+├── app                  The app, which uses the library
+│   ├── src              The screens, the actions and their tests
+│   ├── icons            The icon, in the formats of each system
+│   └── homebrew         The file that installs the app with Homebrew
+├── car-price            The example for the command line
+│   └── src/bin          train, predict, plot and precision
+├── .github/workflows    The tests and the installers, which GitHub runs
+├── install.sh           Installs the app on Linux and macOS
+└── Cargo.toml           The version and the dependencies
+```
+
+The window of the app is made with [egui](https://github.com/emilk/egui). The
+[guide of the app](app/README.md#the-code) describes each of its files.
 
 The app and the example contain no machine learning of their own: the library
 does all of it. A new model therefore starts in `src`, and then gets an entry in
@@ -458,12 +511,11 @@ cargo test --workspace --all-features
 cargo test -p ml-regression
 ```
 
-| Check | What it looks for |
-| --- | --- |
-| `cargo fmt` | Code that does not have the standard format |
-| `cargo clippy` | Common mistakes. A warning counts as an error |
-| `cargo test --workspace` | Errors in the library, the app, the example programs and the examples of the API documentation |
-| `cargo test -p ml-regression` | The same for the library without its optional features |
+- `cargo fmt` finds code that does not have the standard format
+- `cargo clippy` finds common mistakes. A warning counts as an error
+- `cargo test --workspace` tests the library, the app, the example programs and the
+  examples of the API documentation
+- `cargo test -p ml-regression` tests the library without its optional features
 
 GitHub runs them again on Linux, Windows and macOS for every pull request. If the
 app changed, it also builds the installers and installs them on each system.
