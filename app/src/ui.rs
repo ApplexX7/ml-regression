@@ -2,13 +2,15 @@
 
 use crate::splash::Splash;
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
-use crate::{columns, dialogs, home, start, theme};
+use crate::{columns, dialogs, home, screenshot, start, theme};
 use eframe::egui::{
-    self, Align, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Layout, Panel,
-    RichText, ScrollArea, TextEdit, Theme, Ui, Window,
+    self, Align, Align2, Button, CentralPanel, Color32, ColorImage, ComboBox, DragValue, Grid,
+    Layout, Panel, RichText, ScrollArea, TextEdit, Theme, Ui, Window,
 };
 use egui_plot::{Corner, GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use ml_regression::Loss;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 const HELP: [(&str, &str); 8] = [
@@ -62,6 +64,8 @@ pub struct App {
     state: State,
     help_is_open: bool,
     splash: Splash,
+    /// Receives the picture of the window, after a click on Screenshot.
+    screenshot: Option<Receiver<Arc<ColorImage>>>,
 }
 
 impl App {
@@ -70,6 +74,7 @@ impl App {
             state: State::new(),
             help_is_open: false,
             splash: Splash::default(),
+            screenshot: None,
         }
     }
 
@@ -108,8 +113,30 @@ impl App {
                 if ui.button(text).clicked() {
                     ui.ctx().set_theme(theme);
                 }
+                if ui.button("Screenshot").clicked() {
+                    self.screenshot = Some(screenshot::take(ui.ctx()));
+                }
             });
         });
+    }
+
+    /// Saves the picture of the window, if there is a new one.
+    fn save_screenshot(&mut self) {
+        let Some(Ok(picture)) = self.screenshot.as_ref().map(Receiver::try_recv) else {
+            return;
+        };
+        self.screenshot = None;
+        let Some(path) = dialogs::save(&self.state.folder.path, screenshot::FILE, "Picture") else {
+            return;
+        };
+        match screenshot::save(&picture, &path) {
+            Ok(()) => self
+                .state
+                .info(format!("Screenshot saved to {}", path.display())),
+            Err(e) => self
+                .state
+                .error(format!("Cannot save {}: {e}", path.display())),
+        }
     }
 
     fn message_bar(&self, ui: &mut Ui) {
@@ -380,6 +407,7 @@ impl App {
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.state.update();
+        self.save_screenshot();
         if self.state.is_training() {
             // Look again soon, even if the user does nothing.
             ctx.request_repaint_after(Duration::from_millis(50));

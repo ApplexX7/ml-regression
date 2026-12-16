@@ -425,14 +425,14 @@ impl State {
         }
     }
 
-    fn info(&mut self, text: String) {
+    pub fn info(&mut self, text: String) {
         self.message = Message {
             text,
             is_error: false,
         };
     }
 
-    fn error(&mut self, text: String) {
+    pub fn error(&mut self, text: String) {
         self.message = Message {
             text,
             is_error: true,

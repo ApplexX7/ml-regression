@@ -1612,6 +1612,7 @@ dependencies = [
  "csv",
  "eframe",
  "egui_plot",
+ "image",
  "ml-regression",
  "rfd",
 ]

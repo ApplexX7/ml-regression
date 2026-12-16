@@ -10,5 +10,6 @@ publish = false
 csv = "1"
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 egui_plot = "0.39"
+image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = "0.18"
 ml-regression = { path = "..", features = ["csv", "plot"] }

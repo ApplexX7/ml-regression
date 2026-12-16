@@ -6,6 +6,7 @@ mod folder;
 mod home;
 mod icon;
 mod kind;
+mod screenshot;
 mod splash;
 mod start;
 mod state;
