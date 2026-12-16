@@ -46,22 +46,44 @@ without another machine learning library, so you can read all of it in
 
 ## Contents
 
-| I want to | Go to |
-| --- | --- |
-| **Install the app** | [Windows](#windows) · [macOS](#macos) · [Homebrew](#homebrew) · [Linux](#linux) · [Ubuntu and Debian](#ubuntu-and-debian) · [With Rust](#with-rust) · [Warnings](#if-your-system-shows-a-warning) · [Update](#update-the-app) |
-| **Use the app** | [What it does](#the-app) · [Guide with pictures](app/README.md#use-it) |
-| **Use the library** | [Add it](#add-it-to-your-project) · [Usage](#usage) · [Losses](#measure-the-loss) · [Several inputs](#several-inputs) · [Optional features](#optional-features) |
-| **See an example** | [Car price, on the command line](#the-car-price-example) |
-| **Change the code** | [Start](#start) · [How it is built](#how-the-project-is-built) · [Tests](#run-the-tests) · [Contributing](#contributing) |
-| **Read more** | [What's new](#whats-new-in-143) · [What you can use it for](#what-you-can-use-it-for) · [All the documentation](#documentation) · [Security](#security) · [License](#license) · [To do](#to-do) |
+- 📦 **[Install the app](#install-the-app)**
+  - <img src=".github/icons/windows.svg" width="16" height="16" alt=""> [Windows](#windows)
+  - <img src=".github/icons/apple.svg" width="16" height="16" alt=""> [macOS](#macos)
+  - <img src=".github/icons/homebrew.svg" width="16" height="16" alt=""> [Homebrew](#homebrew)
+  - <img src=".github/icons/linux.svg" width="16" height="16" alt=""> [Linux](#linux)
+  - <img src=".github/icons/ubuntu.svg" width="16" height="16" alt=""> <img src=".github/icons/debian.svg" width="16" height="16" alt=""> [Ubuntu and Debian](#ubuntu-and-debian)
+  - <img src=".github/icons/rust.svg" width="16" height="16" alt=""> [With Rust](#with-rust)
+  - ⚠️ [If your system shows a warning](#if-your-system-shows-a-warning)
+  - 🔄 [Update the app](#update-the-app)
+- 📈 **[Use the app](#the-app)**
+  - 🖼️ [Guide with pictures](app/README.md#use-it)
+- 📚 **[Use the library](#the-library)**
+  - ➕ [Add it to your project](#add-it-to-your-project)
+  - ▶️ [Usage](#usage)
+  - 📏 [Measure the loss](#measure-the-loss)
+  - 🔢 [Several inputs](#several-inputs)
+  - 🧩 [Optional features](#optional-features)
+- 🚗 **[The car price example](#the-car-price-example)**
+- 🛠️ **[Development](#development)**
+  - 🚀 [Start](#start)
+  - 🏗️ [How the project is built](#how-the-project-is-built)
+  - 🧪 [Run the tests](#run-the-tests)
+  - 🤝 [Contributing](#contributing)
+- 🗂️ **Resources**
+  - 📖 [All the documentation](#documentation)
+  - ✨ [What's new](#whats-new-in-143)
+  - 💡 [What you can use it for](#what-you-can-use-it-for)
+  - 🔒 [Security](#security)
+  - ⚖️ [License](#license)
+  - 📝 [To do](#to-do)
 
 ## Install the app
 
 | System | Download | Or use a terminal |
 | --- | --- | --- |
-| Windows 10 or 11 | [Installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe) | [PowerShell](#windows) |
-| macOS 11 or newer | [Disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg) | [Homebrew](#homebrew) or [curl](#macos) |
-| Linux, 64-bit Intel or AMD | [Package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb) or [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage) | [curl](#linux) or [apt](#ubuntu-and-debian) |
+| <img src=".github/icons/windows.svg" width="16" height="16" alt=""> Windows 10 or 11 | [Installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe) | [PowerShell](#windows) |
+| <img src=".github/icons/apple.svg" width="16" height="16" alt=""> macOS 11 or newer | [Disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg) | [Homebrew](#homebrew) or [curl](#macos) |
+| <img src=".github/icons/linux.svg" width="16" height="16" alt=""> Linux, 64-bit Intel or AMD | [Package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb) or [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage) | [curl](#linux) or [apt](#ubuntu-and-debian) |
 
 Afterwards, open **ML Regression** from your list of apps.
 
