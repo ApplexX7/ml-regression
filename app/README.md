@@ -14,7 +14,8 @@ cargo run -p ml-regression-app
 ```
 
 The first build takes a while, because the window library is large. The app has
-been tested on Ubuntu, in WSL.
+been tested on Ubuntu, in WSL. On a Linux desktop that uses X11, it also needs
+the package `libxkbcommon-x11-0`.
 
 The buttons at the top right work on every screen: Help explains each step, and
 the other one changes between light and dark mode.
@@ -83,7 +84,26 @@ result.
 | theta0 | The estimate when X is 0 |
 | theta1 | How much the estimate changes when the input grows by 1 |
 | R² score | How well the line fits: 1 is perfect, 0 is no better than the average |
-| Typical error | How far the estimates usually are from the data, in the unit of Y |
+| Loss | How far the estimates are from the data: 0 is perfect, and lower is better |
+
+#### Choose the loss
+
+![The menu with the five losses](loss.png)
+
+There are several ways to measure the errors. Choose one in the menu: the value
+changes at once, without training again.
+
+| Loss | What it shows | Use it when |
+| --- | --- | --- |
+| RMSE | A typical error, in the unit of Y | You are not sure. Large errors count more |
+| MAE | The average error, in the unit of Y | A few extreme values should not count too much |
+| MSE | The average squared error | You want the number that training lowers |
+| L1 | All the errors added together | You need the total error |
+| L2 | All the squared errors added together | You need the total squared error |
+
+L1 and L2 grow with the number of rows, so do not use them to compare datasets
+of different sizes. The loss only measures the result: it does not change the
+line or the predictions.
 
 ### 5. Predict
 
