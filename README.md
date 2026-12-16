@@ -48,6 +48,17 @@ Both are trained with gradient descent. The algorithm is written in this project
 without another machine learning library, so you can read all of it in
 [`src`](src).
 
+## Contents
+
+| I want to | Go to |
+| --- | --- |
+| **Install the app** | [Windows](#windows) · [macOS](#macos) · [Homebrew](#homebrew) · [Linux](#linux) · [Ubuntu and Debian](#ubuntu-and-debian) · [With Rust](#with-rust) · [Warnings](#if-your-system-shows-a-warning) · [Update](#update-the-app) |
+| **Use the app** | [What it does](#the-app) · [Guide with pictures](app/README.md#use-it) |
+| **Use the library** | [Add it](#add-it-to-your-project) · [Usage](#usage) · [Losses](#measure-the-loss) · [Several inputs](#several-inputs) · [Optional features](#optional-features) |
+| **See an example** | [Car price, on the command line](#the-car-price-example) |
+| **Change the code** | [Start](#start) · [How it is built](#how-the-project-is-built) · [Tests](#run-the-tests) · [Contributing](#contributing) |
+| **Read more** | [What's new](#whats-new-in-143) · [What you can use it for](#what-you-can-use-it-for) · [All the documentation](#documentation) · [Security](#security) · [License](#license) · [To do](#to-do) |
+
 ## Install the app
 
 | System | Download | Or use a terminal |
@@ -145,6 +156,8 @@ To check a download yourself, compare its SHA-256 with `checksums.txt` in the
 The app does not update itself. Install the new version in the same way as the
 first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
+[↑ Back to the contents](#contents)
+
 ## What's new in 1.4.3
 
 - The app can be [installed](#install-the-app) on Windows, macOS and Linux,
@@ -169,6 +182,8 @@ The library works as in 1.4.2. All versions are described in the
 It works without the internet, and your data stays on your computer. The
 [guide of the app](app/README.md) explains each screen.
 
+[↑ Back to the contents](#contents)
+
 ## What you can use it for
 
 Any data where you want to predict a number from other numbers:
@@ -186,6 +201,8 @@ It has the limits of linear regression:
 - Inputs must be numbers. Text has to be converted first, for example to 0 or 1.
 - It learns straight-line effects only. A low R² score can mean that the real
   effect is a curve.
+
+[↑ Back to the contents](#contents)
 
 ## The library
 
@@ -345,6 +362,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+[↑ Back to the contents](#contents)
+
 ## The car price example
 
 The [`car-price`](car-price/README.md) folder is a complete example for the
@@ -364,6 +383,8 @@ functions of the library they use.
 To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
 and follow the steps in [its README](car-price/README.md#run-it). They include a
 small dataset to copy.
+
+[↑ Back to the contents](#contents)
 
 ## Development
 
@@ -429,6 +450,8 @@ Bug reports, ideas, documentation and code are all welcome.
 The [contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md)
 has the rules for the code and explains how releases are made.
 
+[↑ Back to the contents](#contents)
+
 ## Documentation
 
 | Document | What you find there |
@@ -439,6 +462,8 @@ has the rules for the code and explains how releases are made.
 | [Contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md) | How to report a bug, change the code and make a release |
 | [Security policy](https://github.com/ApplexX7/ml-regression/blob/main/SECURITY.md) | How to report a security problem, and what happens with your data |
 | [Releases](https://github.com/ApplexX7/ml-regression/releases) | What changed in each version |
+
+[↑ Back to the contents](#contents)
 
 ## Security
 
@@ -460,3 +485,5 @@ What we plan to add next:
   [Ratatui](https://ratatui.rs)
 - [ ] Edit the data in a table, inside the app
 - [ ] More machine learning models
+
+[↑ Back to the contents](#contents)
