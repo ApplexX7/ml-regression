@@ -10,9 +10,16 @@ mod ui;
 
 use eframe::egui::ViewportBuilder;
 
+/// The name of the app for the system, which uses it to find the icon.
+const APP_ID: &str = "ml-regression";
+const ICON: &[u8] = include_bytes!("../icons/256x256.png");
+
 fn main() -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(ICON).expect("the icon is a valid PNG");
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_app_id(APP_ID)
+            .with_icon(icon)
             .with_inner_size([1100.0, 700.0])
             .with_min_inner_size([800.0, 560.0]),
         ..Default::default()
