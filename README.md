@@ -8,9 +8,21 @@
   Learn from your data and predict numbers, with or without writing code.
 </p>
 
+<h3 align="center">Install</h3>
+
 <p align="center">
-  <a href="#install-the-app">Install the app</a> ·
-  <a href="#the-library">Use the library</a> ·
+  <a href="#windows"><img src="https://img.shields.io/badge/Windows-FACC15?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzFhMWExYSI%2BPHBhdGggZD0iTTEgMWgxMC41djEwLjVIMXpNMTIuNSAxSDIzdjEwLjVIMTIuNXpNMSAxMi41aDEwLjVWMjNIMXpNMTIuNSAxMi41SDIzVjIzSDEyLjV6Ii8%2BPC9zdmc%2B&amp;logoColor=1a1a1a" alt="Windows"></a>
+  <a href="#macos"><img src="https://img.shields.io/badge/macOS-FACC15?style=for-the-badge&amp;logo=apple&amp;logoColor=1a1a1a" alt="macOS"></a>
+  <a href="#homebrew"><img src="https://img.shields.io/badge/Homebrew-FACC15?style=for-the-badge&amp;logo=homebrew&amp;logoColor=1a1a1a" alt="Homebrew"></a>
+  <a href="#linux"><img src="https://img.shields.io/badge/Linux-FACC15?style=for-the-badge&amp;logo=linux&amp;logoColor=1a1a1a" alt="Linux"></a>
+  <a href="#ubuntu-and-debian"><img src="https://img.shields.io/badge/Ubuntu-FACC15?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=1a1a1a" alt="Ubuntu"></a>
+  <a href="#ubuntu-and-debian"><img src="https://img.shields.io/badge/Debian-FACC15?style=for-the-badge&amp;logo=debian&amp;logoColor=1a1a1a" alt="Debian"></a>
+  <a href="#with-rust"><img src="https://img.shields.io/badge/Rust-FACC15?style=for-the-badge&amp;logo=rust&amp;logoColor=1a1a1a" alt="Rust"></a>
+</p>
+
+<p align="center">
+  <a href="#the-app">The app</a> ·
+  <a href="#the-library">The library</a> ·
   <a href="https://docs.rs/ml-regression">API documentation</a> ·
   <a href="https://github.com/ApplexX7/ml-regression/releases">Releases</a>
 </p>
@@ -36,6 +48,103 @@ Both are trained with gradient descent. The algorithm is written in this project
 without another machine learning library, so you can read all of it in
 [`src`](src).
 
+## Install the app
+
+| System | Download | Or use a terminal |
+| --- | --- | --- |
+| Windows 10 or 11 | [Installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe) | [PowerShell](#windows) |
+| macOS 11 or newer | [Disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg) | [Homebrew](#homebrew) or [curl](#macos) |
+| Linux, 64-bit Intel or AMD | [Package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb) or [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage) | [curl](#linux) or [apt](#ubuntu-and-debian) |
+
+Afterwards, open **ML Regression** from your list of apps.
+
+### Windows
+
+Download the
+[installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe)
+and open it, or use PowerShell:
+
+```powershell
+curl.exe -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe
+.\ML-Regression-windows-x64.exe
+```
+
+To remove the app, use Settings > Apps.
+
+### macOS
+
+Open the [disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg)
+and drag the app to Applications, or use a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh
+```
+
+To remove the app, move it to the Trash.
+
+### Homebrew
+
+On macOS, with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask applexx7/tap/ml-regression
+```
+
+To remove the app, use `brew uninstall --cask ml-regression`.
+
+### Linux
+
+On Ubuntu 22.04 or another system that is at least as recent. It does not need
+`sudo`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh
+```
+
+To remove the app:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh -s -- --uninstall
+```
+
+### Ubuntu and Debian
+
+The command for Linux works here too. With apt:
+
+```sh
+curl -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb
+sudo apt install ./ML-Regression-linux-amd64.deb
+```
+
+To remove the app, use `sudo apt remove ml-regression`.
+
+### With Rust
+
+This builds the app on your computer, which takes a few minutes. It is also the
+way for computers without an installer, such as Linux on ARM:
+
+```sh
+cargo install --locked --git https://github.com/ApplexX7/ml-regression ml-regression-app
+ml-regression-app
+```
+
+### If your system shows a warning
+
+The app is not signed with a paid certificate, so Windows and macOS do not know
+its developer. If you trust this project:
+
+- **Windows**: choose More info, then Run anyway.
+- **macOS**: try to open the app once, then go to System Settings > Privacy &
+  Security and choose Open Anyway.
+
+To check a download yourself, compare its SHA-256 with `checksums.txt` in the
+[release](https://github.com/ApplexX7/ml-regression/releases/latest).
+
+### Update the app
+
+The app does not update itself. Install the new version in the same way as the
+first one. With Homebrew, use `brew upgrade --cask ml-regression`.
+
 ## What's new in 1.4.3
 
 - The app can be [installed](#install-the-app) on Windows, macOS and Linux,
@@ -59,97 +168,6 @@ The library works as in 1.4.2. All versions are described in the
 
 It works without the internet, and your data stays on your computer. The
 [guide of the app](app/README.md) explains each screen.
-
-### Install the app
-
-| System | Download | Or use a terminal |
-| --- | --- | --- |
-| Windows 10 or 11 | [Installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe) | [PowerShell](#windows) |
-| macOS 11 or newer | [Disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg) | [Homebrew or curl](#macos) |
-| Linux, 64-bit Intel or AMD | [Package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb) or [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage) | [curl or apt](#linux) |
-
-Afterwards, open **ML Regression** from your list of apps.
-
-#### Windows
-
-Download the installer and open it, or use PowerShell:
-
-```powershell
-curl.exe -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe
-.\ML-Regression-windows-x64.exe
-```
-
-To remove the app, use Settings > Apps.
-
-#### macOS
-
-With [Homebrew](https://brew.sh):
-
-```sh
-brew install --cask applexx7/tap/ml-regression
-```
-
-With curl:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh
-```
-
-Or open the disk image and drag the app to Applications.
-
-To remove the app, use `brew uninstall --cask ml-regression` if you installed it
-with Homebrew. Otherwise, move it to the Trash.
-
-#### Linux
-
-With curl, on Ubuntu 22.04 or another system that is at least as recent. It does
-not need `sudo`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh
-```
-
-To remove it:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh -s -- --uninstall
-```
-
-With apt, on Debian and Ubuntu:
-
-```sh
-curl -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb
-sudo apt install ./ML-Regression-linux-amd64.deb
-```
-
-To remove it, use `sudo apt remove ml-regression`.
-
-#### With Rust
-
-This builds the app on your computer, which takes a few minutes. It is also the
-way for computers without an installer, such as Linux on ARM:
-
-```sh
-cargo install --locked --git https://github.com/ApplexX7/ml-regression ml-regression-app
-ml-regression-app
-```
-
-#### If your system shows a warning
-
-The app is not signed with a paid certificate, so Windows and macOS do not know
-its developer. If you trust this project:
-
-- **Windows**: choose More info, then Run anyway.
-- **macOS**: try to open the app once, then go to System Settings > Privacy &
-  Security and choose Open Anyway.
-
-To check a download yourself, compare its SHA-256 with `checksums.txt` in the
-[release](https://github.com/ApplexX7/ml-regression/releases/latest).
-
-#### Update the app
-
-The app does not update itself. Install the new version in the same way as the
-first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 ## What you can use it for
 
