@@ -174,6 +174,16 @@ pub fn card_color(ui: &Ui) -> Color32 {
     palette(ui).card
 }
 
+/// The yellow of lines and points, darker in light mode to stay visible on
+/// white.
+pub fn line_color(ui: &Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        YELLOW
+    } else {
+        Color32::from_rgb(217, 145, 0)
+    }
+}
+
 pub fn border_color(ui: &Ui) -> Color32 {
     palette(ui).border
 }

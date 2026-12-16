@@ -40,7 +40,8 @@ fn model_card(ui: &mut Ui, kind: ModelKind) -> bool {
             ui.allocate_exact_size([ui.available_width(), 130.0].into(), Sense::hover());
         ui.painter()
             .rect_filled(rect, 8.0, ui.visuals().extreme_bg_color);
-        draw(&ui.painter().with_clip_rect(rect), rect.shrink(18.0), kind);
+        let painter = ui.painter().with_clip_rect(rect);
+        draw(&painter, rect.shrink(18.0), kind, theme::line_color(ui));
         ui.add_space(8.0);
         ui.label(RichText::new(kind.name()).heading().strong());
         // Room for two lines in each card, so all the cards have the same height.
@@ -59,7 +60,7 @@ fn model_card(ui: &mut Ui, kind: ModelKind) -> bool {
 }
 
 /// A small picture of what the model does.
-fn draw(painter: &Painter, rect: Rect, kind: ModelKind) {
+fn draw(painter: &Painter, rect: Rect, kind: ModelKind, yellow: Color32) {
     let at = |x: f32, y: f32| {
         pos2(
             rect.left() + x * rect.width(),
@@ -67,7 +68,7 @@ fn draw(painter: &Painter, rect: Rect, kind: ModelKind) {
         )
     };
     let blue = Color32::from_rgb(51, 140, 237);
-    let line = Stroke::new(3.0, theme::YELLOW);
+    let line = Stroke::new(3.0, yellow);
     match kind {
         ModelKind::Linear => {
             painter.line_segment([at(0.05, 0.05), at(0.95, 0.95)], line);
@@ -87,7 +88,7 @@ fn draw(painter: &Painter, rect: Rect, kind: ModelKind) {
                 painter.line_segment([at(0.25, y), at(0.75, 0.5)], line);
                 painter.circle_filled(at(0.25, y), 6.0, blue);
             }
-            painter.circle_filled(at(0.75, 0.5), 13.0, theme::YELLOW);
+            painter.circle_filled(at(0.75, 0.5), 13.0, yellow);
         }
     }
 }
