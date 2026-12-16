@@ -10,7 +10,7 @@ use egui_plot::{Corner, GridInput, GridMark, Legend, Line, MarkerShape, Plot, Pl
 use ml_regression::Loss;
 use std::time::Duration;
 
-const HELP: [(&str, &str); 7] = [
+const HELP: [(&str, &str); 8] = [
     (
         "What is this?",
         "This app learns how one number depends on others, such as a price on a size, then \
@@ -36,7 +36,14 @@ const HELP: [(&str, &str); 7] = [
     (
         "4. Check the result",
         "R² tells how good the estimates are: 1 is perfect, 0 is no better than always answering \
-         the average. The typical error is in the same unit as Y.",
+         the average. The loss measures the errors: lower is better, and 0 is perfect.",
+    ),
+    (
+        "Which loss?",
+        "RMSE is a good choice: it is in the unit of Y, and large errors count more. Choose MAE \
+         if a few extreme values should not count too much. MSE is what training lowers. L1 and \
+         L2 are totals, so they grow with the number of rows. The loss only measures the result: \
+         it does not change the line.",
     ),
     (
         "5. Predict",
