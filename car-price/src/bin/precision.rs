@@ -1,4 +1,5 @@
 use car_price::{dataset_path, load_model, read_dataset};
+use ml_regression::Loss;
 use std::process;
 
 fn main() {
@@ -16,13 +17,12 @@ fn run() -> Result<(), String> {
     let r_squared = model
         .r_squared(&mileages, &prices)
         .map_err(|e| e.to_string())?;
-    let mse = model
-        .mean_squared_error(&mileages, &prices)
+    let rmse = model
+        .loss(Loss::Rmse, &mileages, &prices)
         .map_err(|e| e.to_string())?;
 
     println!("Precision on {} cars from {path}", mileages.len());
     println!("R² score:      {r_squared:.4} (1 is a perfect fit)");
-    // The square root brings the error back to the unit of the price.
-    println!("Typical error: {:.2} (in price)", mse.sqrt());
+    println!("RMSE:          {rmse:.2} (typical error, in the unit of the price)");
     Ok(())
 }
