@@ -79,11 +79,61 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 | --- | --- |
 | `Trainer::fit(&x, &y)` | Trains and returns a `Model` |
 | `Model::estimate(x)` | `theta0 + (theta1 * x)` |
-| `Model::mean_squared_error(&x, &y)` | Average squared error, 0 is a perfect fit |
 | `Model::r_squared(&x, &y)` | R² score, 1 is a perfect fit |
+| `Model::loss(loss, &x, &y)` | The errors of the model, 0 is a perfect fit. See [Measure the loss](#measure-the-loss) |
 
 Every function, setting and error is described in the
 [API documentation](https://docs.rs/ml-regression).
+
+## Measure the loss
+
+A loss tells how far the estimates are from the real values. 0 is perfect, and
+lower is better. There are five, and `Rmse` is the default:
+
+```rust
+use ml_regression::{Error, Loss, Trainer};
+
+fn main() -> Result<(), Error> {
+    let sizes = [30.0, 50.0, 80.0, 100.0];
+    let prices = [110.0, 150.0, 260.0, 290.0];
+    let model = Trainer::new().fit(&sizes, &prices)?;
+
+    // The default, RMSE: a typical error, in the unit of the price.
+    println!("{}", model.loss(Loss::default(), &sizes, &prices)?);
+
+    // Another one.
+    println!("{}", model.loss(Loss::Mae, &sizes, &prices)?);
+
+    // All of them, with their names.
+    for &loss in Loss::ALL {
+        println!("{loss}: {}", model.loss(loss, &sizes, &prices)?);
+    }
+    Ok(())
+}
+```
+
+In this table, the error of a row is `estimate - y`. The examples are for three
+rows with the errors 100, -200 and 300.
+
+| Loss | What it does | Example | Use it when |
+| --- | --- | --- | --- |
+| `Loss::Rmse` | Square root of the MSE | 216 | You are not sure. It is in the unit of `y`, and large errors count more |
+| `Loss::Mae` | Averages the errors, without their sign | 200 | A few extreme values should not count too much. It is in the unit of `y` |
+| `Loss::Mse` | Averages the squared errors | 46,667 | You want the number that training lowers, for example to compare it with another tool |
+| `Loss::L1` | Adds the errors, without their sign | 600 | You need the total error, such as the total money lost |
+| `Loss::L2` | Adds the squared errors | 140,000 | You need the total squared error, for example for your own formulas |
+
+Good to know:
+
+- `L1` and `L2` are totals, so they grow with the number of rows. To compare
+  datasets of different sizes, use `Rmse`, `Mae` or `Mse`.
+- The loss only measures a model. Training always lowers the mean squared error,
+  so choosing another loss does not change the model.
+- To know how good the estimates are for new data, measure the loss on rows that
+  were not used for training.
+
+A `MultiModel` has the same method, with rows of inputs:
+`model.loss(Loss::Mae, &rows, &y)`.
 
 ## Several inputs
 

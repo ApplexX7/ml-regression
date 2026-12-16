@@ -13,7 +13,8 @@
 //! # Ok::<(), ml_regression::Error>(())
 //! ```
 //!
-//! For several inputs, see [`Trainer::fit_multi`].
+//! For several inputs, see [`Trainer::fit_multi`]. To measure the errors of a
+//! model, see [`Loss`] and [`Model::loss`].
 //!
 //! # Optional features
 //!
