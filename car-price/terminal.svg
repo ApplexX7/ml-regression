@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 326" width="820" height="326" role="img">
+<title>A terminal that trains the model and estimates the price of a car</title>
+<desc>$ cargo run -q --bin train Trained on 8 cars from data.csv theta0 = 9366.849602989252 theta1 = -0.027950334734547697 Saved to theta.csv $ cargo run -q --bin predict Enter a mileage (km): 70000 Estimated price: 7410.33 $ cargo run -q --bin precision Precision on 8 cars from data.csv R² score:      0.9735 (1 is a perfect fit) RMSE:          184.79 (typical error, in the unit of the price)</desc>
+<style>
+text{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.p{fill:#facc15}.k{fill:#fffbea}.o,.q{fill:#cfc9b0}
+[style]{animation-duration:17.89s;animation-iteration-count:infinite}
+@media(prefers-reduced-motion:reduce){[style]{animation:none!important}}
+@keyframes s0{0%,3.353%{opacity:0}3.409%,100%{opacity:1}}
+@keyframes t0{0%,6.147%{transform:translateX(0);animation-timing-function:steps(24)}12.182%,100%{transform:translateX(201.6px)}}
+@keyframes c0{0%,14.697%{opacity:1}14.753%,100%{opacity:0}}
+@keyframes s1{0%,14.976%{opacity:0}15.032%,100%{opacity:1}}
+@keyframes s2{0%,15.647%{opacity:0}15.703%,100%{opacity:1}}
+@keyframes s3{0%,16.317%{opacity:0}16.373%,100%{opacity:1}}
+@keyframes s4{0%,16.988%{opacity:0}17.044%,100%{opacity:1}}
+@keyframes s5{0%,22.688%{opacity:0}22.744%,100%{opacity:1}}
+@keyframes t5{0%,25.482%{transform:translateX(0);animation-timing-function:steps(26)}32.020%,100%{transform:translateX(218.4px)}}
+@keyframes c5{0%,34.535%{opacity:1}34.591%,100%{opacity:0}}
+@keyframes s6{0%,39.844%{opacity:0}39.899%,100%{opacity:1}}
+@keyframes t6{0%,42.638%{transform:translateX(0);animation-timing-function:steps(5)}43.895%,100%{transform:translateX(42.0px)}}
+@keyframes c6{0%,46.410%{opacity:1}46.465%,100%{opacity:0}}
+@keyframes s7{0%,46.689%{opacity:0}46.745%,100%{opacity:1}}
+@keyframes s8{0%,52.389%{opacity:0}52.445%,100%{opacity:1}}
+@keyframes t8{0%,55.183%{transform:translateX(0);animation-timing-function:steps(28)}62.224%,100%{transform:translateX(235.2px)}}
+@keyframes c8{0%,64.739%{opacity:1}64.795%,100%{opacity:0}}
+@keyframes s9{0%,65.018%{opacity:0}65.074%,100%{opacity:1}}
+@keyframes s10{0%,65.689%{opacity:0}65.745%,100%{opacity:1}}
+@keyframes s11{0%,66.359%{opacity:0}66.415%,100%{opacity:1}}
+</style>
+<clipPath id="w"><rect width="820" height="326" rx="10"/></clipPath>
+<g clip-path="url(#w)">
+<rect width="820" height="326" fill="#14130d"/>
+<rect width="820" height="30" fill="#262417"/>
+<circle cx="20" cy="15" r="5.5" fill="#ff5f57"/><circle cx="38" cy="15" r="5.5" fill="#febc2e"/><circle cx="56" cy="15" r="5.5" fill="#28c840"/>
+<g style="animation-name:s0"><text class="p" x="18" y="59" textLength="8.4">$</text><text class="k" x="34.8" y="59" textLength="201.6" xml:space="preserve">cargo run -q --bin train</text><g style="animation-name:t0;transform:translateX(201.6px)"><rect x="34.8" y="44" width="820" height="22" fill="#14130d"/><rect style="animation-name:c0;opacity:0" x="34.8" y="46" width="8.4" height="17" fill="#facc15"/></g></g>
+<text class="o" style="animation-name:s1" x="18" y="81" textLength="260.4" xml:space="preserve">Trained on 8 cars from data.csv</text>
+<text class="o" style="animation-name:s2" x="18" y="103" textLength="218.4" xml:space="preserve">theta0 = 9366.849602989252</text>
+<text class="o" style="animation-name:s3" x="18" y="125" textLength="252.0" xml:space="preserve">theta1 = -0.027950334734547697</text>
+<text class="o" style="animation-name:s4" x="18" y="147" textLength="151.2" xml:space="preserve">Saved to theta.csv</text>
+<g style="animation-name:s5"><text class="p" x="18" y="169" textLength="8.4">$</text><text class="k" x="34.8" y="169" textLength="218.4" xml:space="preserve">cargo run -q --bin predict</text><g style="animation-name:t5;transform:translateX(218.4px)"><rect x="34.8" y="154" width="820" height="22" fill="#14130d"/><rect style="animation-name:c5;opacity:0" x="34.8" y="156" width="8.4" height="17" fill="#facc15"/></g></g>
+<g style="animation-name:s6"><text class="q" x="18" y="191" textLength="176.4">Enter a mileage (km):</text><text class="k" x="202.8" y="191" textLength="42.0" xml:space="preserve">70000</text><g style="animation-name:t6;transform:translateX(42.0px)"><rect x="202.8" y="176" width="820" height="22" fill="#14130d"/><rect style="animation-name:c6;opacity:0" x="202.8" y="178" width="8.4" height="17" fill="#facc15"/></g></g>
+<text class="o" style="animation-name:s7" x="18" y="213" textLength="201.6" xml:space="preserve">Estimated price: 7410.33</text>
+<g style="animation-name:s8"><text class="p" x="18" y="235" textLength="8.4">$</text><text class="k" x="34.8" y="235" textLength="235.2" xml:space="preserve">cargo run -q --bin precision</text><g style="animation-name:t8;transform:translateX(235.2px)"><rect x="34.8" y="220" width="820" height="22" fill="#14130d"/><rect style="animation-name:c8;opacity:0" x="34.8" y="222" width="8.4" height="17" fill="#facc15"/></g></g>
+<text class="o" style="animation-name:s9" x="18" y="257" textLength="277.2" xml:space="preserve">Precision on 8 cars from data.csv</text>
+<text class="o" style="animation-name:s10" x="18" y="279" textLength="352.8" xml:space="preserve">R² score:      0.9735 (1 is a perfect fit)</text>
+<text class="o" style="animation-name:s11" x="18" y="301" textLength="529.2" xml:space="preserve">RMSE:          184.79 (typical error, in the unit of the price)</text>
+</g>
+</svg>

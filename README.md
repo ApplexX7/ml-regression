@@ -64,6 +64,7 @@ without another machine learning library, so you can read all of it in
   - 🔢 [Several inputs](#several-inputs)
   - 🧩 [Optional features](#optional-features)
 - 🚗 **[The car price example](#the-car-price-example)**
+  - 💻 [Run it](#run-it)
 - 🛠️ **[Development](#development)**
   - 🚀 [Start](#start)
   - 🏗️ [How the project is built](#how-the-project-is-built)
@@ -122,6 +123,8 @@ brew install --cask applexx7/tap/ml-regression
 To remove the app, use `brew uninstall --cask ml-regression`.
 
 ### Linux
+
+![A terminal that installs the app with one command, then opens it](app/install.svg)
 
 On Ubuntu 22.04 or another system that is at least as recent. It does not need
 `sudo`:
@@ -391,16 +394,26 @@ functions of the library they use.
 
 ![The cars as points, with the regression line](car-price/graph.svg)
 
-| Command | What it does |
-| --- | --- |
-| `cargo run --bin train` | Learns from the data and saves the result |
-| `cargo run --bin predict` | Asks for a mileage and estimates the price |
-| `cargo run --bin plot` | Draws the cars and the line |
-| `cargo run --bin precision` | Shows how good the estimates are |
+### Run it
 
-To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
-and follow the steps in [its README](car-price/README.md#run-it). They include a
-small dataset to copy.
+![A terminal that trains the model, then estimates the price of a car with 70,000 km](car-price/terminal.svg)
+
+First get the code, and the small dataset from
+[the README of the example](car-price/README.md#run-it):
+
+```sh
+git clone https://github.com/ApplexX7/ml-regression
+cd ml-regression
+```
+
+Then run the programs, `train` first:
+
+```sh
+cargo run --bin train      # learns from the data and saves the result
+cargo run --bin predict    # asks for a mileage and estimates the price
+cargo run --bin plot       # draws the cars and the line
+cargo run --bin precision  # shows how good the estimates are
+```
 
 [↑ Back to the contents](#contents)
 

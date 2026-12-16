@@ -7,6 +7,8 @@ the price of a car depends on its mileage, then estimates the price of any car.
 
 ## Run it
 
+![A terminal that trains the model, then estimates the price of a car with 70,000 km](terminal.svg)
+
 The dataset is not in the repository, so create one first. These are made-up
 cars, to try the programs. Run everything from the root of the repository:
 
