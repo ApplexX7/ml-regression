@@ -137,6 +137,7 @@ Download the
 and open it, or use PowerShell:
 
 ```powershell
+cd $env:TEMP
 curl.exe -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe
 .\ML-Regression-windows-x64.exe
 ```
