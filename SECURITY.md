@@ -5,9 +5,8 @@
 Security fixes are made in the latest version only. Please update before you
 report a problem:
 
-```sh
-cargo update -p ml-regression
-```
+- **The library**: run `cargo update -p ml-regression`.
+- **The app**: [install](README.md#install-the-app) the new version.
 
 ## Report a problem
 
@@ -18,7 +17,7 @@ Use the private form instead:
 [report a vulnerability](https://github.com/ApplexX7/ml-regression/security/advisories/new).
 Only you and the maintainer can see it. Please include:
 
-- the version of `ml-regression`
+- the version of `ml-regression`. In the app, it is at the end of the Help window
 - the steps to reproduce the problem, with a small example if possible
 - what an attacker could do with it
 
@@ -30,8 +29,14 @@ mentioned in it, unless you prefer not to be.
 - The library, the app and the example do not use the network. Your data stays
   on your computer.
 - The library reads and writes only the files that your code gives it.
-- The app reads the files you open, lists the folders you browse, and writes
-  `theta.csv` and `plot.svg` in the folder where it was started.
+- The app reads the files you open and lists the folders you browse. It saves
+  models, graphs and pictures only when you press the button for it.
+- The app keeps its settings, the addresses of your last five files and the last
+  data you pasted in [one folder](app/README.md#what-the-app-remembers) of your
+  computer. You can turn off the list of files and delete everything.
+- The installation script uses the network, to download the app from the releases
+  of this repository. It compares the file with the published checksum before it
+  installs it.
 - The code of this project contains no `unsafe` blocks. Its dependencies can
   contain some.
 
@@ -39,5 +44,8 @@ mentioned in it, unless you prefer not to be.
 
 - Files are read completely into memory. A very large file can use all of it, so
   limit the size of files that come from people you do not trust.
+- The app is not signed with a paid certificate, so Windows and macOS can show a
+  warning. Download it only from the
+  [releases](https://github.com/ApplexX7/ml-regression/releases) of this repository.
 - Training time grows with the number of rows and iterations. If others can
   choose them, set a maximum.
