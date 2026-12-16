@@ -103,7 +103,7 @@ download() {
     else
         actual=$(shasum -a 256 "$temporary/$file")
     fi
-    [ -n "$expected" ] && [ "$expected" = "${actual%% *}" ] ||
+    [ "$expected" = "${actual%% *}" ] ||
         fail "the download is damaged. Please try again"
 }
 
