@@ -113,6 +113,30 @@ jobs:
           pgrep -l ml-regression
           screencapture -x screenshot-macos.png || true
 
+      - name: Prepare and test the file for Homebrew
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_FROM_API: 1
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          sha256=$(shasum -a 256 out/ML-Regression-macos.dmg | cut -d' ' -f1)
+          sed -e '/^#/d' -e "s/VERSION/$version/" -e "s/SHA256/$sha256/" \
+            app/homebrew/ml-regression.rb > out/ml-regression.rb
+          cat out/ml-regression.rb
+
+          # The same, with the installer of this build instead of the release.
+          pkill ml-regression || true
+          rm -rf "/Applications/ML Regression.app"
+          brew tap-new --no-git applexx7/test
+          casks=$(brew --repository applexx7/test)/Casks
+          mkdir -p "$casks"
+          sed "s|url \".*\"|url \"file://$PWD/out/ML-Regression-macos.dmg\"|" out/ml-regression.rb > "$casks/ml-regression.rb"
+          brew install --cask applexx7/test/ml-regression
+          test -d "/Applications/ML Regression.app"
+          brew uninstall --cask ml-regression
+          test ! -d "/Applications/ML Regression.app"
+
       - name: Install the app on Windows
         if: runner.os == 'Windows'
         shell: pwsh
