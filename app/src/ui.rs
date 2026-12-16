@@ -3,10 +3,11 @@
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
 use crate::{columns, start, theme};
 use eframe::egui::{
-    self, Align, Align2, Button, CentralPanel, Color32, DragValue, Grid, Layout, Panel, RichText,
-    ScrollArea, TextEdit, Theme, Ui, Window,
+    self, Align, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Layout, Panel,
+    RichText, ScrollArea, TextEdit, Theme, Ui, Window,
 };
 use egui_plot::{Corner, GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
+use ml_regression::Loss;
 use std::time::Duration;
 
 const HELP: [(&str, &str); 7] = [
@@ -140,7 +141,7 @@ impl App {
         });
     }
 
-    fn result(&self, ui: &mut Ui) {
+    fn result(&mut self, ui: &mut Ui) {
         let state = &self.state;
         let mut rows = Vec::new();
         // Before training, all thetas are 0.
@@ -152,7 +153,6 @@ impl App {
         }
         let optional = |value: Option<f64>| value.map_or("-".to_string(), number);
         rows.push(("R² score".to_string(), optional(state.r_squared())));
-        rows.push(("Typical error".to_string(), optional(state.typical_error())));
 
         Grid::new("result").num_columns(2).show(ui, |ui| {
             for (name, value) in rows {
@@ -161,6 +161,27 @@ impl App {
                 ui.end_row();
             }
         });
+        self.loss(ui);
+    }
+
+    /// A menu to choose the loss, with its value and what it means.
+    fn loss(&mut self, ui: &mut Ui) {
+        let value = self.state.loss().map_or("-".to_string(), number);
+        let chosen = &mut self.state.loss;
+        ui.horizontal(|ui| {
+            ui.label("Loss");
+            ComboBox::from_id_salt("loss")
+                .width(84.0)
+                .selected_text(chosen.to_string())
+                .show_ui(ui, |ui| {
+                    for &loss in Loss::ALL {
+                        let text = format!("{loss}: {}", loss_name(loss));
+                        ui.selectable_value(chosen, loss, text);
+                    }
+                });
+            ui.monospace(value);
+        });
+        ui.label(RichText::new(loss_meaning(*chosen)).weak());
     }
 
     fn prediction(&mut self, ui: &mut Ui) {
@@ -408,6 +429,29 @@ fn round_step(min_step: f64) -> f64 {
     factor * power
 }
 
+fn loss_name(loss: Loss) -> &'static str {
+    match loss {
+        Loss::L1 => "sum of the errors",
+        Loss::Mae => "average error",
+        Loss::L2 => "sum of the squared errors",
+        Loss::Mse => "average squared error",
+        Loss::Rmse => "square root of the MSE",
+        _ => "",
+    }
+}
+
+/// What the number means, for people who do not know the losses.
+fn loss_meaning(loss: Loss) -> &'static str {
+    match loss {
+        Loss::L1 => "All the errors added together, in the unit of Y.",
+        Loss::Mae => "The average error, in the unit of Y.",
+        Loss::L2 => "All the squared errors added together. Large errors count much more.",
+        Loss::Mse => "The average squared error. Large errors count much more.",
+        Loss::Rmse => "A typical error, in the unit of Y. Large errors count more.",
+        _ => "",
+    }
+}
+
 /// A column name that fits in the panel.
 fn short(name: &str) -> String {
     if name.chars().count() <= 14 {
@@ -449,6 +493,16 @@ mod tests {
         );
         assert_eq!(values(-1.0, 1.0), [-1.0, -0.5, 0.0, 0.5, 1.0]);
         assert_eq!(values(0.0, 8.0).len(), 9);
+    }
+
+    #[test]
+    fn every_loss_is_explained() {
+        for &loss in Loss::ALL {
+            assert!(
+                !loss_name(loss).is_empty() && !loss_meaning(loss).is_empty(),
+                "{loss}"
+            );
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use crate::folder::Folder;
 use crate::table::{Column, Table};
-use ml_regression::{Error, Model, MultiModel, Plot, Trainer};
+use ml_regression::{Error, Loss, Model, MultiModel, Plot, Trainer};
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -65,6 +65,8 @@ pub struct State {
     /// `None` as long as the model is not trained.
     /// A model with one input is a straight line.
     pub model: Option<MultiModel>,
+    /// How the errors of the model are measured.
+    pub loss: Loss,
     /// Receives the result of the training that runs in the background.
     training: Option<Receiver<Result<MultiModel, Error>>>,
     /// The texts of the prediction fields, one for each input.
@@ -102,6 +104,7 @@ impl State {
             learning_rate: 0.1,
             iterations: 10_000,
             model: None,
+            loss: Loss::default(),
             training: None,
             inputs: Vec::new(),
             message: Message {
@@ -279,10 +282,9 @@ impl State {
         self.model.as_ref()?.r_squared(&self.x, &self.y).ok()
     }
 
-    /// The square root of the mean squared error: an error in the unit of `y`.
-    pub fn typical_error(&self) -> Option<f64> {
-        let model = self.model.as_ref()?;
-        Some(model.mean_squared_error(&self.x, &self.y).ok()?.sqrt())
+    /// The chosen loss, if the model is trained.
+    pub fn loss(&self) -> Option<f64> {
+        self.model.as_ref()?.loss(self.loss, &self.x, &self.y).ok()
     }
 
     /// The trained model as a straight line, if it has one input.
@@ -614,10 +616,10 @@ mod tests {
     #[test]
     fn measures_precision_only_after_training() {
         let mut state = with_data(LINE);
-        assert_eq!((state.r_squared(), state.typical_error()), (None, None));
+        assert_eq!((state.r_squared(), state.loss()), (None, None));
         train(&mut state);
         assert!(state.r_squared().unwrap() > 0.999_999);
-        assert!(state.typical_error().unwrap() < 1e-6);
+        assert!(state.loss().unwrap() < 1e-6);
     }
 
     #[test]
@@ -760,5 +762,23 @@ mod tests {
 
         state.load(LINE, "test");
         assert!(state.columns_problem().unwrap().contains("only 2 columns"));
+    }
+
+    #[test]
+    fn calculates_the_chosen_loss() {
+        let mut state = with_data("x,y\n1,3\n2,4\n3,9\n");
+        // Estimates are 3, 5 and 7; errors are 0, 1 and -2.
+        state.model = Some(MultiModel {
+            theta0: 1.0,
+            thetas: vec![2.0],
+        });
+        assert_eq!(state.loss(), Some((5.0_f64 / 3.0).sqrt()));
+        for (loss, expected) in [(Loss::L1, 3.0), (Loss::Mae, 1.0), (Loss::L2, 5.0)] {
+            state.loss = loss;
+            assert_eq!(state.loss(), Some(expected), "{loss}");
+        }
+        // The choice stays with a new training.
+        train(&mut state);
+        assert_eq!(state.loss, Loss::L2);
     }
 }
