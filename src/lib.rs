@@ -25,6 +25,7 @@
 mod error;
 #[cfg(feature = "csv")]
 mod file;
+mod loss;
 mod multi;
 #[cfg(feature = "plot")]
 mod plot;
@@ -32,6 +33,7 @@ mod plot;
 pub use error::Error;
 #[cfg(feature = "csv")]
 pub use file::{FileError, csv_columns, read_csv, read_csv_multi};
+pub use loss::Loss;
 pub use multi::MultiModel;
 #[cfg(feature = "plot")]
 pub use plot::Plot;
@@ -55,7 +57,7 @@ impl Model {
     /// Mean squared error on the given points. 0 is a perfect fit.
     pub fn mean_squared_error(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
         check_data(x, y)?;
-        Ok(mean_squared_error(&self.estimate_all(x), y))
+        Ok(Loss::Mse.calculate(&self.estimate_all(x), y))
     }
 
     /// R² score (coefficient of determination) on the given points.
@@ -165,21 +167,13 @@ fn check_data(x: &[f64], y: &[f64]) -> Result<(), Error> {
     Ok(())
 }
 
-fn squared_error_sum(estimates: &[f64], y: &[f64]) -> f64 {
-    estimates.iter().zip(y).map(|(e, y)| (e - y).powi(2)).sum()
-}
-
-fn mean_squared_error(estimates: &[f64], y: &[f64]) -> f64 {
-    squared_error_sum(estimates, y) / y.len() as f64
-}
-
 fn r_squared(estimates: &[f64], y: &[f64]) -> Result<f64, Error> {
     if y.iter().all(|&v| v == y[0]) {
         return Err(Error::ConstantY);
     }
     let mean = y.iter().sum::<f64>() / y.len() as f64;
     let total: f64 = y.iter().map(|v| (v - mean).powi(2)).sum();
-    Ok(1.0 - squared_error_sum(estimates, y) / total)
+    Ok(1.0 - Loss::L2.calculate(estimates, y) / total)
 }
 
 struct Standardized {

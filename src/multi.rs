@@ -1,4 +1,4 @@
-use crate::{Error, Standardized, Trainer, mean_squared_error, r_squared, standardize};
+use crate::{Error, Loss, Standardized, Trainer, r_squared, standardize};
 
 /// A model with several inputs:
 /// `y = theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...`
@@ -28,7 +28,7 @@ impl MultiModel {
     /// Mean squared error on the given rows. 0 is a perfect fit.
     pub fn mean_squared_error<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<f64, Error> {
         check_rows(x, y)?;
-        Ok(mean_squared_error(&self.estimate_all(x)?, y))
+        Ok(Loss::Mse.calculate(&self.estimate_all(x)?, y))
     }
 
     /// R² score on the given rows, see [`Model::r_squared`](crate::Model::r_squared).
