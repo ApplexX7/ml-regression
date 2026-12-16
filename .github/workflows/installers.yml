@@ -105,8 +105,8 @@ jobs:
       - name: Install and open the app on Linux
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -qy ./out/ML-Regression-linux-amd64.deb xvfb imagemagick
-          desktop-file-validate /usr/share/applications/ml-regression-app.desktop || true
+          sudo apt-get install -qy ./out/ML-Regression-linux-amd64.deb xvfb imagemagick desktop-file-utils
+          desktop-file-validate /usr/share/applications/ml-regression-app.desktop
           cat /usr/share/applications/ml-regression-app.desktop
           chmod +x out/*.AppImage
           for app in ml-regression-app "$PWD/out/ML-Regression-linux-x86_64.AppImage"; do
