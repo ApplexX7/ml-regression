@@ -1,7 +1,7 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
-use crate::{columns, start, theme};
+use crate::{columns, home, start, theme};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Layout, Panel,
     RichText, ScrollArea, TextEdit, Theme, Ui, Window,
@@ -74,7 +74,11 @@ impl App {
         ui.horizontal(|ui| {
             theme::brand(ui);
             ui.add_space(8.0);
-            if self.state.screen != Screen::Start && ui.button("New data").clicked() {
+            let screen = self.state.screen;
+            if screen != Screen::Home && ui.button("Home").clicked() {
+                self.state.show_home();
+            }
+            if matches!(screen, Screen::Columns | Screen::Work) && ui.button("New data").clicked() {
                 self.state.show_start();
             }
             if self.state.screen == Screen::Work {
@@ -377,6 +381,9 @@ impl eframe::App for App {
         Panel::top("top").show(ui, |ui| self.top_bar(ui));
         Panel::bottom("message").show(ui, |ui| self.message_bar(ui));
         match self.state.screen {
+            Screen::Home => {
+                CentralPanel::default().show(ui, |ui| home::show(ui, &mut self.state));
+            }
             Screen::Start => {
                 CentralPanel::default().show(ui, |ui| start::show(ui, &mut self.state));
             }

@@ -1,4 +1,4 @@
-//! The first screen: choose the data.
+//! The second screen: choose the data.
 
 use crate::folder::name;
 use crate::kind::ModelKind;
@@ -14,17 +14,15 @@ const WINDOWS_FILES: &str = "/mnt/c/Users";
 const EXAMPLE: &str = "For example:\n\nkm, price\n15000, 9100\n32000, 8300\n48000, 8200";
 
 pub fn show(ui: &mut Ui, state: &mut State) {
-    ui.add_space(16.0);
-    ui.vertical_centered(|ui| {
-        theme::welcome(ui, "ML Regression");
-        ui.label("Learn from your data and make predictions, without writing code.");
-        if !state.x.is_empty() && ui.button("Back to the graph").clicked() {
-            state.show_work();
+    ui.add_space(8.0);
+    theme::card(ui, state.kind.name(), |ui| {
+        ui.label(state.kind.description());
+        if !state.table.columns.is_empty() {
+            let text = format!("Use {} again", state.source);
+            if ui.button(text).clicked() {
+                state.show_columns();
+            }
         }
-    });
-    ui.add_space(16.0);
-    theme::card(ui, "Choose a model", |ui| {
-        choose_kind(ui, &mut state.kind);
     });
     ui.add_space(8.0);
     ui.columns(2, |columns| {

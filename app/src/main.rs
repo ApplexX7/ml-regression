@@ -2,6 +2,7 @@
 
 mod columns;
 mod folder;
+mod home;
 mod kind;
 mod start;
 mod state;

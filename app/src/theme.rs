@@ -5,7 +5,7 @@ use eframe::egui::{
     TextStyle, Theme, Ui,
 };
 
-const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
+pub const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
 /// Text on yellow. White or gray would be hard to read there.
 const INK: Color32 = Color32::from_rgb(28, 25, 14);
 
@@ -122,11 +122,7 @@ pub fn title(ui: &mut Ui, text: &str) {
 
 /// A box with a title, as wide as possible.
 pub fn card<R>(ui: &mut Ui, text: &str, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-    let colors = if ui.visuals().dark_mode {
-        &DARK
-    } else {
-        &LIGHT
-    };
+    let colors = palette(ui);
     Frame::new()
         .fill(colors.card)
         .stroke(Stroke::new(1.0, colors.border))
@@ -163,4 +159,20 @@ pub fn welcome(ui: &mut Ui, text: &str) {
     let (line, _) = ui.allocate_exact_size([72.0, 4.0].into(), Sense::hover());
     ui.painter().rect_filled(line, 2.0, YELLOW);
     ui.add_space(6.0);
+}
+
+fn palette(ui: &Ui) -> &'static Palette {
+    if ui.visuals().dark_mode {
+        &DARK
+    } else {
+        &LIGHT
+    }
+}
+
+pub fn card_color(ui: &Ui) -> Color32 {
+    palette(ui).card
+}
+
+pub fn border_color(ui: &Ui) -> Color32 {
+    palette(ui).border
 }

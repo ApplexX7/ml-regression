@@ -19,6 +19,8 @@ pub const PLOT_FILE: &str = "plot.svg";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    /// Choose the model.
+    Home,
     /// Choose the data.
     Start,
     /// Choose and name X and Y.
@@ -75,19 +77,18 @@ pub struct State {
 }
 
 impl State {
-    /// Starts by asking for data, in the folder where the app was started.
+    /// Starts by asking for a model. The list of files shows the home folder.
     pub fn new() -> Self {
         let mut state = Self::empty();
-        match env::current_dir() {
-            Ok(folder) => state.open_folder(&folder),
-            Err(e) => state.error(format!("Cannot open the current folder: {e}")),
+        if let Some(home) = env::home_dir() {
+            state.open_folder(&home);
         }
         state
     }
 
     fn empty() -> Self {
         Self {
-            screen: Screen::Start,
+            screen: Screen::Home,
             folder: Folder::default(),
             pasted: String::new(),
             table: Table::default(),
@@ -108,7 +109,7 @@ impl State {
             training: None,
             inputs: Vec::new(),
             message: Message {
-                text: "Choose a file or paste your data to start".to_string(),
+                text: "Choose a model to start".to_string(),
                 is_error: false,
             },
         }
@@ -155,9 +156,19 @@ impl State {
         self.show_columns();
     }
 
+    pub fn show_home(&mut self) {
+        self.screen = Screen::Home;
+        self.info("Choose a model".to_string());
+    }
+
+    pub fn choose_model(&mut self, kind: ModelKind) {
+        self.kind = kind;
+        self.show_start();
+    }
+
     pub fn show_start(&mut self) {
         self.screen = Screen::Start;
-        self.info("Choose other data".to_string());
+        self.info("Choose a file or paste your data".to_string());
     }
 
     pub fn show_columns(&mut self) {
@@ -572,7 +583,7 @@ mod tests {
         let mut empty = State::empty();
         empty.use_pasted();
         assert!(empty.message.is_error);
-        assert_eq!(empty.screen, Screen::Start);
+        assert_eq!(empty.screen, Screen::Home);
     }
 
     #[test]

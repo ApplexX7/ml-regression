@@ -1,4 +1,4 @@
-//! The second screen: choose and name X and Y.
+//! The third screen: choose and name X and Y.
 
 use crate::start::choose_kind;
 use crate::state::State;
