@@ -43,7 +43,11 @@ fn model_card(ui: &mut Ui, kind: ModelKind) -> bool {
         draw(&ui.painter().with_clip_rect(rect), rect.shrink(18.0), kind);
         ui.add_space(8.0);
         ui.label(RichText::new(kind.name()).heading().strong());
-        ui.label(kind.description());
+        // Room for two lines in each card, so all the cards have the same height.
+        ui.scope(|ui| {
+            ui.set_min_height(36.0);
+            ui.label(kind.description());
+        });
     }
     let response = frame.allocate_space(ui).interact(Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, kind.name()));
