@@ -10,7 +10,7 @@ cask "ml-regression" do
   desc "Make predictions from data with linear regression"
   homepage "https://github.com/ApplexX7/ml-regression"
 
-  depends_on macos: ">= :big_sur"
+  depends_on macos: :big_sur
 
   app "ML Regression.app"
 
