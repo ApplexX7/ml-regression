@@ -25,10 +25,32 @@ impl MultiModel {
         Ok(self.theta0 + sum)
     }
 
-    /// Mean squared error on the given rows. 0 is a perfect fit.
-    pub fn mean_squared_error<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<f64, Error> {
+    /// Measures how far the estimates are from `y`, with the [`Loss`] of your
+    /// choice, like [`Model::loss`](crate::Model::loss).
+    ///
+    /// ```
+    /// use ml_regression::{Loss, Trainer};
+    ///
+    /// // Money spent on TV and online ads in each campaign.
+    /// let budgets = [[100.0, 50.0], [200.0, 30.0], [150.0, 80.0], [50.0, 120.0]];
+    /// let sales = [1500.0, 1800.0, 1900.0, 1700.0];
+    /// let model = Trainer::new().fit_multi(&budgets, &sales)?;
+    ///
+    /// for &loss in Loss::ALL {
+    ///     println!("{loss}: {}", model.loss(loss, &budgets, &sales)?);
+    /// }
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn loss<R: AsRef<[f64]>>(&self, loss: Loss, x: &[R], y: &[f64]) -> Result<f64, Error> {
         check_rows(x, y)?;
-        Ok(Loss::Mse.calculate(&self.estimate_all(x)?, y))
+        Ok(loss.calculate(&self.estimate_all(x)?, y))
+    }
+
+    /// Mean squared error on the given rows. 0 is a perfect fit.
+    ///
+    /// The same as [`MultiModel::loss`] with [`Loss::Mse`].
+    pub fn mean_squared_error<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<f64, Error> {
+        self.loss(Loss::Mse, x, y)
     }
 
     /// R² score on the given rows, see [`Model::r_squared`](crate::Model::r_squared).
@@ -257,5 +279,32 @@ mod tests {
             found: 1,
         };
         assert_eq!(model.r_squared(&[[1.0], [2.0]], &[1.0, 2.0]), Err(mismatch));
+    }
+
+    #[test]
+    fn loss_measures_the_errors_of_the_model() {
+        let model = MultiModel {
+            theta0: 0.0,
+            thetas: vec![1.0, 1.0],
+        };
+        let rows = [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
+        // Estimates are 2, 4 and 6; errors are 1, 0 and -3.
+        let y = [1.0, 4.0, 9.0];
+        assert_eq!(model.loss(Loss::L1, &rows, &y), Ok(4.0));
+        assert_eq!(model.loss(Loss::Mae, &rows, &y), Ok(4.0 / 3.0));
+        assert_eq!(model.loss(Loss::L2, &rows, &y), Ok(10.0));
+        assert_eq!(model.loss(Loss::Mse, &rows, &y), Ok(10.0 / 3.0));
+        assert_eq!(
+            model.loss(Loss::Rmse, &rows, &y),
+            Ok((10.0_f64 / 3.0).sqrt())
+        );
+        let mismatch = Error::InputCountMismatch {
+            expected: 2,
+            found: 1,
+        };
+        assert_eq!(
+            model.loss(Loss::Mae, &[[1.0], [2.0]], &[1.0, 2.0]),
+            Err(mismatch)
+        );
     }
 }
