@@ -472,14 +472,18 @@ has the rules for the code and explains how releases are made.
 
 ## Documentation
 
-| Document | What you find there |
-| --- | --- |
-| [Guide of the app](app/README.md) | Each screen, with pictures, and what the app remembers |
-| [API documentation](https://docs.rs/ml-regression) | Every function, setting and error of the library |
-| [Car price example](car-price/README.md) | How to run the programs, and how the training works |
-| [Contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md) | How to report a bug, change the code and make a release |
-| [Security policy](https://github.com/ApplexX7/ml-regression/blob/main/SECURITY.md) | How to report a security problem, and what happens with your data |
-| [Releases](https://github.com/ApplexX7/ml-regression/releases) | What changed in each version |
+- 📈 **[Guide of the app](app/README.md)**: each screen, with pictures, and what the
+  app remembers
+- 📚 **[API documentation](https://docs.rs/ml-regression)**: every function, setting
+  and error of the library
+- 🚗 **[Car price example](car-price/README.md)**: how to run the programs, and how
+  the training works
+- 🤝 **[Contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md)**:
+  how to report a bug, change the code and make a release
+- 🔒 **[Security policy](https://github.com/ApplexX7/ml-regression/blob/main/SECURITY.md)**: how
+  to report a security problem, and what happens with your data
+- 🏷️ **[Releases](https://github.com/ApplexX7/ml-regression/releases)**: what changed in
+  each version
 
 [↑ Back to the contents](#contents)
 
