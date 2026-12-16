@@ -7,23 +7,13 @@ It has no dependencies by default.
 New here? Start with the [car price example](car-price/README.md), or try the
 [app](#app) without writing code.
 
-## What's new in 1.4.1
+## What's new in 1.4.2
 
-The app has a new yellow design, in dark and light mode. The main button of each
-screen is yellow, so it is easy to see what to press next.
+- Five ways to [measure the loss](#measure-the-loss) of a model: RMSE, MAE, MSE,
+  L1 and L2
+- A menu to choose the loss in the app, with an explanation of each one
 
-Since 1.4.0, the app is made for people who do not write code:
-
-- One input or several: predict a price from the km only, or from the km, the age
-  and the power together
-- A graph that compares the estimates with the real values, for several inputs
-- A start screen to choose a file from a list, or to paste data, such as cells
-  from a spreadsheet
-- A screen to choose and name the columns, with a preview of the data
-- More formats: commas, semicolons, tabs or spaces, with or without names
-- Light and dark mode
-
-The library itself works exactly as in 1.3.0.
+Code written for earlier versions works without changes.
 
 All versions are described in the
 [releases](https://github.com/ApplexX7/ml-regression/releases).
