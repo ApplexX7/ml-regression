@@ -26,7 +26,7 @@ homepage = "https://github.com/ApplexX7/ml-regression"
 copyright = "Copyright (c) 2026 ApplexX7"
 long-description = "Learn from your data and make predictions with linear regression, without writing code."
 category = "Education"
-license-file = "../LICENSE"
+resources = [{ src = "../LICENSE", target = "LICENSE" }]
 icons = ["icons/*.png", "icons/icon.ico", "icons/icon.icns"]
 binaries-dir = "../target/release"
 out-dir = "../target/installers"
