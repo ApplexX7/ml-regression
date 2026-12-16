@@ -48,4 +48,3 @@ libs = ["libxkbcommon-x11.so.0"]
 
 [package.metadata.packager.nsis]
 installer-icon = "icons/icon.ico"
-install-mode = "currentUser"
