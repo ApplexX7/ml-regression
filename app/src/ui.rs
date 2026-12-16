@@ -82,7 +82,7 @@ impl App {
             .unwrap_or_default();
         ctx.set_theme(settings.theme);
         Self {
-            state: State::new(settings.clone()),
+            state: State::new(settings.clone(), settings_folder.as_deref()),
             saved_settings: settings,
             settings_folder,
             help_is_open: false,

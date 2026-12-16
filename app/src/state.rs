@@ -8,7 +8,7 @@ use crate::table::{Column, Table};
 use ml_regression::{Error, Loss, Model, MultiModel, Plot, Trainer};
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
@@ -17,6 +17,9 @@ pub const THETA_FILE: &str = "theta.csv";
 
 /// The name offered for the graph.
 pub const PLOT_FILE: &str = "plot.svg";
+
+/// The name of the copy of the pasted data.
+const PASTED_FILE: &str = "pasted data.csv";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -41,6 +44,8 @@ pub struct State {
     pub screen: Screen,
     /// What is remembered for the next time.
     pub settings: Settings,
+    /// Where pasted data is kept, next to the settings.
+    pasted_file: Option<PathBuf>,
     /// The folder shown on the start screen.
     pub folder: Folder,
     /// The text of the field for pasted data.
@@ -82,8 +87,9 @@ pub struct State {
 impl State {
     /// Starts by asking for a model. The list of files shows the last folder
     /// used, or the home folder.
-    pub fn new(settings: Settings) -> Self {
+    pub fn new(settings: Settings, settings_folder: Option<&Path>) -> Self {
         let mut state = Self::empty();
+        state.pasted_file = settings_folder.map(|folder| folder.join(PASTED_FILE));
         state.kind = settings.kind;
         let last = settings.folder.clone().filter(|folder| folder.is_dir());
         state.settings = settings;
@@ -97,6 +103,7 @@ impl State {
         Self {
             screen: Screen::Home,
             settings: Settings::default(),
+            pasted_file: None,
             folder: Folder::default(),
             pasted: String::new(),
             table: Table::default(),
@@ -139,22 +146,48 @@ impl State {
         let name = name.to_string_lossy().to_string();
         match fs::read(path) {
             // In files that are not UTF-8, the numbers can still be read.
-            Ok(bytes) => self.load(&String::from_utf8_lossy(&bytes), &name),
-            Err(e) => self.error(format!("Cannot open {name}: {e}")),
+            Ok(bytes) => {
+                if self.load(&String::from_utf8_lossy(&bytes), &name) {
+                    self.settings.remember(path);
+                }
+            }
+            Err(e) => {
+                self.settings.forget(path);
+                self.error(format!("Cannot open {name}: {e}"));
+            }
         }
     }
 
     pub fn use_pasted(&mut self) {
         let text = self.pasted.clone();
-        self.load(&text, "pasted data");
+        if self.load(&text, "pasted data")
+            && self.settings.remember_files
+            && let Some(file) = &self.pasted_file
+            && fs::write(file, text).is_ok()
+        {
+            self.settings.remember(file);
+        }
+    }
+
+    /// Empties the list of files, and deletes the copy of the pasted data. The
+    /// files of the user stay.
+    pub fn forget_files(&mut self) {
+        self.settings.recent.clear();
+        if let Some(file) = &self.pasted_file {
+            // It fails if there is no copy.
+            let _ = fs::remove_file(file);
+        }
     }
 
     /// Reads the data and forgets the previous one. If the new data cannot be
-    /// used, nothing changes.
-    fn load(&mut self, text: &str, source: &str) {
+    /// used, nothing changes. Returns whether it can be used.
+    fn load(&mut self, text: &str, source: &str) -> bool {
         match Table::parse(text) {
             Ok(table) => self.table = table,
-            Err(e) => return self.error(format!("Cannot use {source}: {e}")),
+            Err(e) => {
+                self.error(format!("Cannot use {source}: {e}"));
+                return false;
+            }
         }
         self.source = source.to_string();
         // The value to predict is often the last one.
@@ -165,6 +198,7 @@ impl State {
         self.model = None;
         self.training = None;
         self.show_columns();
+        true
     }
 
     pub fn show_home(&mut self) {
@@ -470,7 +504,6 @@ fn limits(values: &[f64]) -> Option<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use std::process;
 
     /// y = 1 + 2x
@@ -801,5 +834,34 @@ mod tests {
         // The choice stays with a new training.
         train(&mut state);
         assert_eq!(state.loss, Loss::L2);
+    }
+
+    #[test]
+    fn remembers_files_that_can_be_used() {
+        let good = TempFile::new("good.csv", LINE.as_bytes());
+        let bad = TempFile::new("bad.csv", b"no numbers");
+        let copy = TempFile::new("copy.csv", b"");
+        let mut state = State::empty();
+        state.pasted_file = Some(copy.0.clone());
+        state.open_file(&bad.0);
+        assert!(state.settings.recent.is_empty());
+        state.open_file(&good.0);
+        state.pasted = LINE.to_string();
+        state.use_pasted();
+        assert_eq!(state.settings.recent, [copy.0.clone(), good.0.clone()]);
+        assert_eq!(fs::read_to_string(&copy.0).unwrap(), LINE);
+
+        // A file that was deleted leaves the list.
+        fs::remove_file(&good.0).unwrap();
+        state.open_file(&good.0);
+        assert!(state.message.is_error);
+        assert_eq!(state.settings.recent, std::slice::from_ref(&copy.0));
+
+        state.forget_files();
+        assert!(state.settings.recent.is_empty() && !copy.0.exists());
+        // Nothing is kept if the user does not want it.
+        state.settings.remember_files = false;
+        state.use_pasted();
+        assert!(state.settings.recent.is_empty() && !copy.0.exists());
     }
 }

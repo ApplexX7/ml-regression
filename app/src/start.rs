@@ -54,6 +54,7 @@ fn choose_file(ui: &mut Ui, state: &mut State) {
     let mut open_folder: Option<PathBuf> = None;
     let mut open_file: Option<PathBuf> = None;
 
+    recent_files(ui, state, &mut open_file);
     if dialogs::available()
         && theme::main_button(ui, true, "Browse...")
         && let Some(path) = dialogs::open_data(&state.folder.path)
@@ -128,4 +129,40 @@ fn paste(ui: &mut Ui, state: &mut State) {
                     .desired_width(f32::INFINITY),
             );
         });
+}
+
+/// The last files used, and whether to remember them.
+fn recent_files(ui: &mut Ui, state: &mut State, open_file: &mut Option<PathBuf>) {
+    let mut remember = state.settings.remember_files;
+    ui.horizontal(|ui| {
+        ui.strong("Recent files");
+        ui.checkbox(&mut remember, "Remember");
+        if !state.settings.recent.is_empty() && ui.button("Forget all").clicked() {
+            state.forget_files();
+        }
+    });
+    if remember != state.settings.remember_files {
+        state.settings.remember_files = remember;
+        if !remember {
+            state.forget_files();
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        for path in &state.settings.recent {
+            let button = ui
+                .button(name(path))
+                .on_hover_text(path.display().to_string());
+            if button.clicked() {
+                *open_file = Some(path.clone());
+            }
+        }
+        if state.settings.recent.is_empty() {
+            ui.weak(if remember {
+                "None yet"
+            } else {
+                "Files are not remembered"
+            });
+        }
+    });
+    ui.add_space(8.0);
 }

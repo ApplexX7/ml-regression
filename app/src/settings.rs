@@ -7,6 +7,8 @@ use std::{env, fs, io};
 
 const FOLDER: &str = "ml-regression";
 const FILE: &str = "settings.txt";
+/// How many files are remembered.
+const RECENT_FILES: usize = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -15,6 +17,10 @@ pub struct Settings {
     pub kind: ModelKind,
     /// The last folder opened.
     pub folder: Option<PathBuf>,
+    /// Whether the files used are remembered.
+    pub remember_files: bool,
+    /// The last files used, the newest first.
+    pub recent: Vec<PathBuf>,
 }
 
 impl Default for Settings {
@@ -23,6 +29,8 @@ impl Default for Settings {
             theme: ThemePreference::System,
             kind: ModelKind::default(),
             folder: None,
+            remember_files: true,
+            recent: Vec::new(),
         }
     }
 }
@@ -37,6 +45,19 @@ impl Settings {
     pub fn save(&self, folder: &Path) -> io::Result<()> {
         fs::create_dir_all(folder)?;
         fs::write(folder.join(FILE), self.to_text())
+    }
+
+    /// Puts a file first in the list, if files are remembered.
+    pub fn remember(&mut self, file: &Path) {
+        if self.remember_files {
+            self.forget(file);
+            self.recent.insert(0, file.to_path_buf());
+            self.recent.truncate(RECENT_FILES);
+        }
+    }
+
+    pub fn forget(&mut self, file: &Path) {
+        self.recent.retain(|recent| recent != file);
     }
 
     /// One setting per line: its name, a space and its value.
@@ -58,6 +79,8 @@ impl Settings {
             }
         };
         self.folder.iter().for_each(|path| add_path("folder", path));
+        self.recent.iter().for_each(|path| add_path("file", path));
+        lines.push(format!("remember-files {}", self.remember_files));
         lines.join("\n") + "\n"
     }
 
@@ -69,9 +92,12 @@ impl Settings {
                 ("theme", "dark") => settings.theme = ThemePreference::Dark,
                 ("model", "multiple-linear") => settings.kind = ModelKind::MultipleLinear,
                 ("folder", path) => settings.folder = Some(PathBuf::from(path)),
+                ("file", path) => settings.recent.push(PathBuf::from(path)),
+                ("remember-files", "false") => settings.remember_files = false,
                 _ => {}
             }
         }
+        settings.recent.truncate(RECENT_FILES);
         settings
     }
 }
@@ -102,6 +128,11 @@ mod tests {
             theme: ThemePreference::Dark,
             kind: ModelKind::MultipleLinear,
             folder: Some(PathBuf::from("/home/me/My data")),
+            remember_files: false,
+            recent: vec![
+                PathBuf::from("/a b.csv"),
+                PathBuf::from("C:\\données\\c.csv"),
+            ],
         };
         settings.save(&folder).unwrap();
         let loaded = Settings::load(&folder);
@@ -118,5 +149,22 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(settings, expected);
+    }
+
+    #[test]
+    fn remembers_the_last_files() {
+        let mut settings = Settings::default();
+        for i in 0..7 {
+            settings.remember(Path::new(&format!("{i}.csv")));
+        }
+        settings.remember(Path::new("4.csv"));
+        let expected = ["4.csv", "6.csv", "5.csv", "3.csv", "2.csv"].map(PathBuf::from);
+        assert_eq!(settings.recent, expected);
+        settings.forget(Path::new("6.csv"));
+        assert_eq!(settings.recent.len(), 4);
+
+        settings.remember_files = false;
+        settings.remember(Path::new("new.csv"));
+        assert_eq!(settings.recent.len(), 4);
     }
 }
