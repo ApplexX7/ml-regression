@@ -1,22 +1,155 @@
-# ml-regression
+<p align="center">
+  <img src="app/icons/256x256.png" width="128" alt="The icon of ML Regression: a graph on a yellow background">
+</p>
 
-Linear regression in Rust with one or several inputs, trained with gradient
-descent.
-It has no dependencies by default.
+<h1 align="center">ML Regression</h1>
 
-New here? Start with the [car price example](car-price/README.md), or try the
-[app](#app) without writing code.
+<p align="center">
+  Learn from your data and predict numbers, with or without writing code.
+</p>
 
-## What's new in 1.4.2
+<p align="center">
+  <a href="#install-the-app">Install the app</a> ·
+  <a href="#the-library">Use the library</a> ·
+  <a href="https://docs.rs/ml-regression">API documentation</a> ·
+  <a href="https://github.com/ApplexX7/ml-regression/releases">Releases</a>
+</p>
 
-- Five ways to [measure the loss](#measure-the-loss) of a model: RMSE, MAE, MSE,
-  L1 and L2
-- A menu to choose the loss in the app, with an explanation of each one
+ML Regression is a small machine learning project in Rust. Give it examples, such
+as the size and the price of some houses, and it learns how the numbers depend on
+each other. Then it can estimate the price of a house it has never seen.
 
-Code written for earlier versions works without changes.
+There are three ways to use it:
 
-All versions are described in the
+| | For | Start here |
+| --- | --- | --- |
+| **The app** | Everybody. Open a file, press Train, read the prediction | [Install the app](#install-the-app) |
+| **The library** | Rust programs. Published on [crates.io](https://crates.io/crates/ml-regression) as `ml-regression` | [The library](#the-library) |
+| **The command line** | Learning how it works, with four small example programs | [The car price example](#the-car-price-example) |
+
+Two models are available, and [more are planned](#to-do):
+
+- **Linear regression** predicts a number from one value.
+- **Multiple linear regression** predicts a number from several values.
+
+Both are trained with gradient descent. The algorithm is written in this project,
+without another machine learning library, so you can read all of it in
+[`src`](src).
+
+## What's new in 1.4.3
+
+- The app can be [installed](#install-the-app) on Windows, macOS and Linux,
+  without Rust
+- A home screen to choose the model, and an opening animation
+- The app remembers your theme and your last files, if you want
+- A button to save a picture of the window
+
+The library works as in 1.4.2. All versions are described in the
 [releases](https://github.com/ApplexX7/ml-regression/releases).
+
+## The app
+
+![The app, with the data, the regression line and a prediction](app/screenshot.png)
+
+- Open a CSV or text file, or paste cells from a spreadsheet
+- See your data and the regression line on a graph
+- Type what you know, and get the estimate at once
+- Check how good the model is, with the R² score and five losses
+- Save the model, the graph or a picture of the window
+
+It works without the internet, and your data stays on your computer. The
+[guide of the app](app/README.md) explains each screen.
+
+### Install the app
+
+| System | Download | Or use a terminal |
+| --- | --- | --- |
+| Windows 10 or 11 | [Installer](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe) | [PowerShell](#windows) |
+| macOS 11 or newer | [Disk image](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-macos.dmg) | [Homebrew or curl](#macos) |
+| Linux, 64-bit Intel or AMD | [Package for Debian and Ubuntu](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb) or [AppImage](https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-x86_64.AppImage) | [curl or apt](#linux) |
+
+Afterwards, open **ML Regression** from your list of apps.
+
+#### Windows
+
+Download the installer and open it, or use PowerShell:
+
+```powershell
+curl.exe -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-windows-x64.exe
+.\ML-Regression-windows-x64.exe
+```
+
+To remove the app, use Settings > Apps.
+
+#### macOS
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask applexx7/tap/ml-regression
+```
+
+With curl:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh
+```
+
+Or open the disk image and drag the app to Applications.
+
+To remove the app, use `brew uninstall --cask ml-regression` if you installed it
+with Homebrew. Otherwise, move it to the Trash.
+
+#### Linux
+
+With curl, on Ubuntu 22.04 or another system that is at least as recent. It does
+not need `sudo`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh
+```
+
+To remove it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ApplexX7/ml-regression/main/install.sh | sh -s -- --uninstall
+```
+
+With apt, on Debian and Ubuntu:
+
+```sh
+curl -fLO https://github.com/ApplexX7/ml-regression/releases/latest/download/ML-Regression-linux-amd64.deb
+sudo apt install ./ML-Regression-linux-amd64.deb
+```
+
+To remove it, use `sudo apt remove ml-regression`.
+
+#### With Rust
+
+This builds the app on your computer, which takes a few minutes. It is also the
+way for computers without an installer, such as Linux on ARM:
+
+```sh
+cargo install --locked --git https://github.com/ApplexX7/ml-regression ml-regression-app
+ml-regression-app
+```
+
+#### If your system shows a warning
+
+The app is not signed with a paid certificate, so Windows and macOS do not know
+its developer. If you trust this project:
+
+- **Windows**: choose More info, then Run anyway.
+- **macOS**: try to open the app once, then go to System Settings > Privacy &
+  Security and choose Open Anyway.
+
+To check a download yourself, compare its SHA-256 with `checksums.txt` in the
+[release](https://github.com/ApplexX7/ml-regression/releases/latest).
+
+#### Update the app
+
+The app does not update itself. Install the new version in the same way as the
+first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 ## What you can use it for
 
@@ -36,13 +169,17 @@ It has the limits of linear regression:
 - It learns straight-line effects only. A low R² score can mean that the real
   effect is a curve.
 
-## Install
+## The library
+
+For Rust programs. It has no dependencies by default.
+
+### Add it to your project
 
 ```sh
 cargo add ml-regression
 ```
 
-## Usage
+### Usage
 
 ```rust
 use ml_regression::{Error, Trainer};
@@ -75,7 +212,7 @@ let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
 Every function, setting and error is described in the
 [API documentation](https://docs.rs/ml-regression).
 
-## Measure the loss
+### Measure the loss
 
 A loss tells how far the estimates are from the real values. 0 is perfect, and
 lower is better. There are five, and `Rmse` is the default:
@@ -125,7 +262,7 @@ Good to know:
 A `MultiModel` has the same method, with rows of inputs:
 `model.loss(Loss::Mae, &rows, &y)`.
 
-## Several inputs
+### Several inputs
 
 `fit_multi` takes one row of inputs per data point:
 
@@ -155,7 +292,7 @@ the rows from a file.
 If two inputs are almost proportional to each other, training needs many more
 iterations, and their separate thetas mean little.
 
-## Optional features
+### Optional features
 
 | Feature | What it adds | Dependency |
 | --- | --- | --- |
@@ -190,28 +327,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-## App
+## The car price example
 
-The [`app`](app/README.md) folder contains a window to try linear regression on
-your own data. It is in the repository, not in the published crate.
-
-![The app, with the data, the regression line and a prediction](app/screenshot.png)
-
-To start it, clone the [repository](https://github.com/ApplexX7/ml-regression)
-and run:
-
-```sh
-cargo run -p ml-regression-app
-```
-
-## Example
-
-The [`car-price`](car-price/README.md) folder is a complete example: four small
-programs that estimate the price of a car from its mileage. Its README explains
-how to run them, how the training works and which functions of the library they
-use.
+The [`car-price`](car-price/README.md) folder is a complete example for the
+command line: four small programs that estimate the price of a car from its
+mileage. Its README explains how to run them, how the training works and which
+functions of the library they use.
 
 ![The cars as points, with the regression line](car-price/graph.svg)
+
+| Command | What it does |
+| --- | --- |
+| `cargo run --bin train` | Learns from the data and saves the result |
+| `cargo run --bin predict` | Asks for a mileage and estimates the price |
+| `cargo run --bin plot` | Draws the cars and the line |
+| `cargo run --bin precision` | Shows how good the estimates are |
 
 To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
 and follow the steps in [its README](car-price/README.md#run-it). They include a
