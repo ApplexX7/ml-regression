@@ -91,13 +91,23 @@ Measures how well the line fits the cars.
 ```text
 Precision on 24 cars from data.csv
 R² score:      0.7330 (1 is a perfect fit)
-Typical error: 667.57 (in price)
+RMSE:          667.57 (typical error, in the unit of the price)
 ```
+
+RMSE is the root mean squared error: the estimates are usually wrong by about
+668. It is calculated with one line of the library:
+
+```rust
+let rmse = model.loss(Loss::Rmse, &mileages, &prices)?;
+```
+
+The library has [other losses](../README.md#measure-the-loss) too, such as the
+mean absolute error.
 
 The R² score means that mileage explains about 73% of the differences in price.
 The rest comes from things that are not in the data, such as age or brand. The
-score is measured on the cars used for training, so it does not say how good the
-estimates are for new cars.
+score and the RMSE are measured on the cars used for training, so they do not say
+how good the estimates are for new cars.
 
 ## How it works
 
@@ -132,7 +142,7 @@ converts the thetas back to km at the end.
 | `train` | `read_csv`, `Trainer::fit`, `Model::save` |
 | `predict` | `Model::load`, `Model::estimate` |
 | `plot` | `read_csv`, `Model::load`, `Plot::to_svg` |
-| `precision` | `read_csv`, `Model::load`, `Model::r_squared`, `Model::mean_squared_error` |
+| `precision` | `read_csv`, `Model::load`, `Model::r_squared`, `Model::loss` |
 
 The main part of `train` is only this:
 
