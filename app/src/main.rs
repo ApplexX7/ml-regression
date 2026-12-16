@@ -1,6 +1,7 @@
 //! A window to explore linear regression on any CSV file.
 
 mod columns;
+mod dialogs;
 mod folder;
 mod home;
 mod icon;

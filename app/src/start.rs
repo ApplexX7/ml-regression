@@ -1,5 +1,6 @@
 //! The second screen: choose the data.
 
+use crate::dialogs;
 use crate::folder::name;
 use crate::kind::ModelKind;
 use crate::state::State;
@@ -53,6 +54,12 @@ fn choose_file(ui: &mut Ui, state: &mut State) {
     let mut open_folder: Option<PathBuf> = None;
     let mut open_file: Option<PathBuf> = None;
 
+    if dialogs::available()
+        && theme::main_button(ui, true, "Browse...")
+        && let Some(path) = dialogs::open_data(&state.folder.path)
+    {
+        open_file = Some(path);
+    }
     ui.horizontal(|ui| {
         if let Some(parent) = state.folder.path.parent()
             && ui.button("Up").clicked()

@@ -11,10 +11,10 @@ use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
-/// Where the model is saved. The car price programs use the same file.
+/// The name offered for the model. The car price programs use the same one.
 pub const THETA_FILE: &str = "theta.csv";
 
-/// Where the graph is exported.
+/// The name offered for the graph.
 pub const PLOT_FILE: &str = "plot.svg";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -367,35 +367,36 @@ impl State {
         Some([number(&self.inputs[0])?, self.prediction()?])
     }
 
-    pub fn save_model(&mut self, path: &str) {
+    pub fn save_model(&mut self, path: &Path) {
         let Some(model) = &self.model else {
             return self.error("Train the model before saving it".to_string());
         };
         match model.save(path) {
-            Ok(()) => self.info(format!("Model saved to {path}")),
-            Err(e) => self.error(format!("Cannot save {path}: {e}")),
+            Ok(()) => self.info(format!("Model saved to {}", path.display())),
+            Err(e) => self.error(format!("Cannot save {}: {e}", path.display())),
         }
     }
 
-    pub fn load_model(&mut self, path: &str) {
+    pub fn load_model(&mut self, path: &Path) {
         match MultiModel::load(path) {
             Ok(model) if model.thetas.len() != self.x_columns.len() => self.error(format!(
-                "Cannot use {path}: the number of inputs is {}, but you chose {}",
+                "Cannot use {}: the number of inputs is {}, but you chose {}",
+                path.display(),
                 model.thetas.len(),
                 self.x_columns.len()
             )),
             Ok(model) => {
                 self.model = Some(model);
                 self.training = None;
-                self.info(format!("Model loaded from {path}"));
+                self.info(format!("Model loaded from {}", path.display()));
             }
-            Err(e) => self.error(format!("Cannot load {path}: {e}")),
+            Err(e) => self.error(format!("Cannot load {}: {e}", path.display())),
         }
     }
 
     /// Saves the graph as an image. With one input, it has the line if the model
     /// is trained. With several inputs, it compares the estimates with the data.
-    pub fn export_plot(&mut self, path: &str) {
+    pub fn export_plot(&mut self, path: &Path) {
         let y_column = &self.y_column;
         let svg = if self.has_several_inputs() {
             let Some(points) = self.comparison() else {
@@ -419,8 +420,8 @@ impl State {
             .map_err(|e| e.to_string())
             .and_then(|svg| fs::write(path, svg).map_err(|e| e.to_string()));
         match result {
-            Ok(()) => self.info(format!("Graph exported to {path}")),
-            Err(e) => self.error(format!("Cannot export {path}: {e}")),
+            Ok(()) => self.info(format!("Graph exported to {}", path.display())),
+            Err(e) => self.error(format!("Cannot export {}: {e}", path.display())),
         }
     }
 
@@ -472,10 +473,6 @@ mod tests {
             let path = std::env::temp_dir().join(name);
             fs::write(&path, content).unwrap();
             Self(path)
-        }
-
-        fn path(&self) -> &str {
-            self.0.to_str().unwrap()
         }
     }
 
@@ -675,7 +672,7 @@ mod tests {
     fn saves_and_loads_the_model() {
         let file = TempFile::new("model.csv", b"");
         let mut state = with_data(LINE);
-        state.save_model(file.path());
+        state.save_model(&file.0);
         assert!(state.message.is_error);
 
         let model = MultiModel {
@@ -683,14 +680,14 @@ mod tests {
             thetas: vec![-0.1],
         };
         state.model = Some(model.clone());
-        state.save_model(file.path());
+        state.save_model(&file.0);
         state.reset();
-        state.load_model(file.path());
+        state.load_model(&file.0);
         assert_eq!(state.model, Some(model.clone()));
 
         // A model with another number of inputs cannot be used.
         fs::write(&file.0, "1,2,3").unwrap();
-        for path in ["does-not-exist.csv", file.path()] {
+        for path in [Path::new("does-not-exist.csv"), &file.0] {
             state.load_model(path);
             assert!(state.message.is_error);
             assert_eq!(state.model, Some(model.clone()));
@@ -702,13 +699,13 @@ mod tests {
         let image = TempFile::new("export.svg", b"");
         let mut state = with_data("size,price\n1,3\n2,5\n4,9\n");
         train(&mut state);
-        state.export_plot(image.path());
+        state.export_plot(&image.0);
         assert!(!state.message.is_error);
-        let svg = fs::read_to_string(image.path()).unwrap();
+        let svg = fs::read_to_string(&image.0).unwrap();
         assert!(svg.contains("price by size") && svg.contains("Regression line"));
 
         let mut empty = State::empty();
-        empty.export_plot(image.path());
+        empty.export_plot(&image.0);
         assert!(empty.message.is_error);
     }
 
@@ -721,7 +718,7 @@ mod tests {
         state.x = vec![vec![1.0, 1.0], vec![2.0, 3.0]];
         state.y = vec![10.0, 20.0];
         assert_eq!(state.comparison(), None);
-        state.export_plot(image.path());
+        state.export_plot(&image.0);
         assert!(state.message.is_error);
 
         state.model = Some(MultiModel {
@@ -732,8 +729,8 @@ mod tests {
         assert_eq!(state.perfect_line(), Some([[10.0, 10.0], [20.0, 20.0]]));
         // These only make sense with one input.
         assert_eq!((state.line(), state.predicted_point()), (None, None));
-        state.export_plot(image.path());
-        let svg = fs::read_to_string(image.path()).unwrap();
+        state.export_plot(&image.0);
+        let svg = fs::read_to_string(&image.0).unwrap();
         assert!(svg.contains("Estimated price") && svg.contains("Real price"));
     }
 

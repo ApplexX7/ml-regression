@@ -2,7 +2,7 @@
 
 use crate::splash::Splash;
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
-use crate::{columns, home, start, theme};
+use crate::{columns, dialogs, home, start, theme};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, Color32, ComboBox, DragValue, Grid, Layout, Panel,
     RichText, ScrollArea, TextEdit, Theme, Ui, Window,
@@ -232,21 +232,27 @@ impl App {
     }
 
     fn files(&mut self, ui: &mut Ui) {
+        let folder = self.state.folder.path.clone();
         ui.horizontal(|ui| {
             let trained = self.state.model.is_some();
-            if ui.add_enabled(trained, Button::new("Save model")).clicked() {
-                self.state.save_model(THETA_FILE);
+            if ui.add_enabled(trained, Button::new("Save model")).clicked()
+                && let Some(path) = dialogs::save(&folder, THETA_FILE, "Model")
+            {
+                self.state.save_model(&path);
             }
-            if ui.button("Load model").clicked() {
-                self.state.load_model(THETA_FILE);
+            if ui.button("Load model").clicked()
+                && let Some(path) = dialogs::open_model(&folder, THETA_FILE)
+            {
+                self.state.load_model(&path);
             }
         });
         let has_graph = !self.state.has_several_inputs() || self.state.model.is_some();
         if ui
             .add_enabled(has_graph, Button::new("Export graph as SVG"))
             .clicked()
+            && let Some(path) = dialogs::save(&folder, PLOT_FILE, "Graph")
         {
-            self.state.export_plot(PLOT_FILE);
+            self.state.export_plot(&path);
         }
     }
 
