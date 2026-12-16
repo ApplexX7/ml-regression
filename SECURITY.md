@@ -17,7 +17,7 @@ Use the private form instead:
 [report a vulnerability](https://github.com/ApplexX7/ml-regression/security/advisories/new).
 Only you and the maintainer can see it. Please include:
 
-- the version of `ml-regression`. In the app, it is at the end of the Help window
+- the version of the library, or of the app, which is at the end of its Help window
 - the steps to reproduce the problem, with a small example if possible
 - what an attacker could do with it
 

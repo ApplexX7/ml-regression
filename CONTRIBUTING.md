@@ -9,7 +9,7 @@ Open an [issue](https://github.com/ApplexX7/ml-regression/issues). For a bug, pl
 
 - what you did, with a small example of the data if possible
 - what you expected, and what happened instead
-- the version of `ml-regression`, and your operating system
+- the version of the library or the app, and your operating system
 
 For a security problem, do not open an issue. Follow the
 [security policy](SECURITY.md) instead.
@@ -53,16 +53,27 @@ each system. A change is merged only if everything passes.
 
 ### Releases
 
-The installers are built by GitHub, never by hand:
+The library and the app have their own versions, so each one is released when it
+has something new.
 
-1. Set the version in [`Cargo.toml`](Cargo.toml), then push a tag with the same
-   number, such as `v1.4.3`.
+**The app.** GitHub builds the installers, never a person:
+
+1. Set the version in [`app/Cargo.toml`](app/Cargo.toml), then push a tag with
+   `app-` and the same number, such as `app-v0.1.0`.
 2. GitHub runs all the tests and builds the installers. If one system fails,
    nothing is published.
 3. The installers, their checksums and the file for Homebrew are added to a draft
-   of the release. Write the notes and publish it.
+   of the release. Write the notes and publish it as the latest release.
 4. Copy `ml-regression.rb` from the release to the folder `Casks` of the
    [Homebrew repository](https://github.com/ApplexX7/homebrew-tap).
+
+**The library:**
+
+1. Set the version in [`Cargo.toml`](Cargo.toml), then push a tag with the same
+   number, such as `v1.4.3`.
+2. Publish a release with the notes, but **not as the latest one**: the download
+   links of the app always use the latest release.
+3. Run `cargo publish -p ml-regression`.
 
 ### Guidelines
 

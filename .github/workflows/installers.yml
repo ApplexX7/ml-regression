@@ -3,7 +3,8 @@ name: Installers
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    # The library has tags without "app".
+    tags: ["app-v*"]
     # Only for changes to the app. A tag always builds it.
     paths:
       - app/**
@@ -48,9 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: The tag is the version of the project
+      - name: The tag is the version of the app
         if: github.ref_type == 'tag'
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#app-v}\"" app/Cargo.toml
 
       - name: Install Rust
         run: |
@@ -173,7 +174,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_FROM_API: 1
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' app/Cargo.toml)
           sha256=$(shasum -a 256 out/ML-Regression-macos.dmg | cut -d' ' -f1)
           sed -e '/^#/d' -e "s/VERSION/$version/" -e "s/SHA256/$sha256/" \
             app/homebrew/ml-regression.rb > out/ml-regression.rb
@@ -231,6 +232,6 @@ jobs:
         run: |
           # The release may already exist, with its notes.
           gh release view "$GITHUB_REF_NAME" ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}"
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "App ${GITHUB_REF_NAME#app-v}"
           (cd out && sha256sum * > checksums.txt)
           gh release upload "$GITHUB_REF_NAME" out/* --clobber

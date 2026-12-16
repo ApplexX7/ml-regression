@@ -23,7 +23,7 @@ csv = ["dep:csv"]
 csv = { version = "1", optional = true }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend"], optional = true }
 
-# The version of the library, the app and the example.
+# The version of the library and the example. The app has its own.
 [workspace.package]
 version = "1.4.3"
 

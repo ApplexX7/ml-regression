@@ -5,7 +5,7 @@ cask "ml-regression" do
   version "VERSION"
   sha256 "SHA256"
 
-  url "https://github.com/ApplexX7/ml-regression/releases/download/v#{version}/ML-Regression-macos.dmg"
+  url "https://github.com/ApplexX7/ml-regression/releases/download/app-v#{version}/ML-Regression-macos.dmg"
   name "ML Regression"
   desc "Make predictions from data with linear regression"
   homepage "https://github.com/ApplexX7/ml-regression"

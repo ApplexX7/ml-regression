@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ApplexX7/ml-regression/releases/latest"><img src="https://img.shields.io/github/v/release/ApplexX7/ml-regression?label=app&amp;color=FACC15" alt="App version"></a>
+  <a href="https://github.com/ApplexX7/ml-regression/releases/latest"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FApplexX7%2Fml-regression%2Fmain%2Fapp%2FCargo.toml&amp;query=%24.package.version&amp;prefix=v&amp;label=app&amp;color=FACC15" alt="App version"></a>
   <a href="https://crates.io/crates/ml-regression"><img src="https://img.shields.io/crates/v/ml-regression?label=crates.io&amp;logo=rust&amp;color=E6522C" alt="crates.io version"></a>
   <a href="https://rustup.rs"><img src="https://img.shields.io/badge/Rust-1.95%2B-CE7B4C?logo=rust" alt="Rust 1.95 or newer"></a>
   <a href="https://github.com/emilk/egui"><img src="https://img.shields.io/badge/egui-0.38-4A90D9" alt="egui 0.38"></a>
@@ -107,7 +107,7 @@ Click a row to open or close it.
 <summary>🗂️ <b>Resources</b></summary>
 
 - 📖 [All the documentation](#documentation)
-- ✨ [What's new](#whats-new-in-143)
+- ✨ [What's new](#whats-new)
 - 💡 [What you can use it for](#what-you-can-use-it-for)
 - 🔒 [Security](#security)
 - ⚖️ [License](#license)
@@ -221,7 +221,11 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 [↑ Back to the contents](#contents)
 
-## What's new in 1.4.3
+## What's new
+
+The app and the library have their own versions.
+
+**App 0.1.0**, the first one to install:
 
 - The app can be [installed](#install-the-app) on Windows, macOS and Linux,
   without Rust
@@ -229,7 +233,7 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 - The app remembers your theme and your last files, if you want
 - A button to save a picture of the window
 
-The library works as in 1.4.2. All versions are described in the
+**Library 1.4.3** works as 1.4.2. All versions are described in the
 [releases](https://github.com/ApplexX7/ml-regression/releases).
 
 ## The app
@@ -490,7 +494,7 @@ ml-regression
 │   └── src/bin          train, predict, plot and precision
 ├── .github/workflows    The tests and the installers, which GitHub runs
 ├── install.sh           Installs the app on Linux and macOS
-└── Cargo.toml           The version and the dependencies
+└── Cargo.toml           The version and the dependencies of the library
 ```
 
 The window of the app is made with [egui](https://github.com/emilk/egui). The
