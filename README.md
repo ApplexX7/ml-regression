@@ -365,11 +365,80 @@ To try it, clone the [repository](https://github.com/ApplexX7/ml-regression)
 and follow the steps in [its README](car-price/README.md#run-it). They include a
 small dataset to copy.
 
-## Contributing
+## Development
 
-Bug reports, ideas and code are welcome. Read the
-[contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md) first: it explains how to
-start and which checks to run.
+This chapter is for people who want to change the project or add to it. You need
+[Rust](https://rustup.rs) 1.95 or newer.
+
+### Start
+
+```sh
+git clone https://github.com/ApplexX7/ml-regression
+cd ml-regression
+cargo test
+cargo run -p ml-regression-app
+```
+
+The first build of the app takes a while, because its window library is large.
+
+### How the project is built
+
+| Path | Content |
+| --- | --- |
+| [`src`](src) | The library: training, models, losses, CSV files and plots |
+| [`app`](app/README.md#for-developers) | The app. It uses the library, and [egui](https://github.com/emilk/egui) for the window |
+| [`car-price`](car-price/README.md) | The four example programs for the command line |
+| [`install.sh`](install.sh) | The script that installs the app on Linux and macOS |
+| [`.github/workflows`](.github/workflows) | The tests and the installers, which GitHub runs |
+
+The app and the example contain no machine learning of their own: the library
+does all of it. A new model therefore starts in `src`, and then gets an entry in
+the app.
+
+### Run the tests
+
+These are the checks that every change must pass:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+cargo test -p ml-regression
+```
+
+| Check | What it looks for |
+| --- | --- |
+| `cargo fmt` | Code that does not have the standard format |
+| `cargo clippy` | Common mistakes. A warning counts as an error |
+| `cargo test --workspace` | Errors in the library, the app, the example programs and the examples of the API documentation |
+| `cargo test -p ml-regression` | The same for the library without its optional features |
+
+GitHub runs them again on Linux, Windows and macOS for every pull request. If the
+app changed, it also builds the installers and installs them on each system.
+
+### Contributing
+
+Bug reports, ideas, documentation and code are all welcome.
+
+1. Choose something from the [to-do list](#to-do), or open an
+   [issue](https://github.com/ApplexX7/ml-regression/issues) with your idea.
+2. Fork the repository and create a branch.
+3. Make your change, with tests, and run the checks above.
+4. Open a pull request that explains what you changed and why.
+
+The [contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md)
+has the rules for the code and explains how releases are made.
+
+## Documentation
+
+| Document | What you find there |
+| --- | --- |
+| [Guide of the app](app/README.md) | Each screen, with pictures, and what the app remembers |
+| [API documentation](https://docs.rs/ml-regression) | Every function, setting and error of the library |
+| [Car price example](car-price/README.md) | How to run the programs, and how the training works |
+| [Contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md) | How to report a bug, change the code and make a release |
+| [Security policy](https://github.com/ApplexX7/ml-regression/blob/main/SECURITY.md) | How to report a security problem, and what happens with your data |
+| [Releases](https://github.com/ApplexX7/ml-regression/releases) | What changed in each version |
 
 ## Security
 
