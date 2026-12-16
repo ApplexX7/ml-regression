@@ -8,16 +8,12 @@
   Learn from your data and predict numbers, with or without writing code.
 </p>
 
-<h3 align="center">Install</h3>
-
 <p align="center">
-  <a href="#windows"><img src="https://img.shields.io/badge/Windows-FACC15?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzFhMWExYSI%2BPHBhdGggZD0iTTEgMWgxMC41djEwLjVIMXpNMTIuNSAxSDIzdjEwLjVIMTIuNXpNMSAxMi41aDEwLjVWMjNIMXpNMTIuNSAxMi41SDIzVjIzSDEyLjV6Ii8%2BPC9zdmc%2B&amp;logoColor=1a1a1a" alt="Windows"></a>
-  <a href="#macos"><img src="https://img.shields.io/badge/macOS-FACC15?style=for-the-badge&amp;logo=apple&amp;logoColor=1a1a1a" alt="macOS"></a>
-  <a href="#homebrew"><img src="https://img.shields.io/badge/Homebrew-FACC15?style=for-the-badge&amp;logo=homebrew&amp;logoColor=1a1a1a" alt="Homebrew"></a>
-  <a href="#linux"><img src="https://img.shields.io/badge/Linux-FACC15?style=for-the-badge&amp;logo=linux&amp;logoColor=1a1a1a" alt="Linux"></a>
-  <a href="#ubuntu-and-debian"><img src="https://img.shields.io/badge/Ubuntu-FACC15?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=1a1a1a" alt="Ubuntu"></a>
-  <a href="#ubuntu-and-debian"><img src="https://img.shields.io/badge/Debian-FACC15?style=for-the-badge&amp;logo=debian&amp;logoColor=1a1a1a" alt="Debian"></a>
-  <a href="#with-rust"><img src="https://img.shields.io/badge/Rust-FACC15?style=for-the-badge&amp;logo=rust&amp;logoColor=1a1a1a" alt="Rust"></a>
+  <a href="https://github.com/ApplexX7/ml-regression/releases/latest"><img src="https://img.shields.io/github/v/release/ApplexX7/ml-regression?label=app&amp;color=FACC15" alt="App version"></a>
+  <a href="https://crates.io/crates/ml-regression"><img src="https://img.shields.io/crates/v/ml-regression?label=crates.io&amp;logo=rust&amp;color=E6522C" alt="crates.io version"></a>
+  <a href="https://rustup.rs"><img src="https://img.shields.io/badge/Rust-1.95%2B-CE7B4C?logo=rust" alt="Rust 1.95 or newer"></a>
+  <a href="https://github.com/emilk/egui"><img src="https://img.shields.io/badge/egui-0.38-4A90D9" alt="egui 0.38"></a>
+  <a href="#license"><img src="https://img.shields.io/crates/l/ml-regression?color=2EA44F" alt="MIT license"></a>
 </p>
 
 <p align="center">
