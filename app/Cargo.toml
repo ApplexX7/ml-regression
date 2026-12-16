@@ -22,6 +22,7 @@ winresource = "0.1"
 product-name = "ML Regression"
 identifier = "io.github.applexx7.ml-regression"
 publisher = "ApplexX7"
+authors = ["ApplexX7 <154215979+ApplexX7@users.noreply.github.com>"]
 homepage = "https://github.com/ApplexX7/ml-regression"
 copyright = "Copyright (c) 2026 ApplexX7"
 long-description = "Learn from your data and make predictions with linear regression, without writing code."
