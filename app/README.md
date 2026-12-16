@@ -5,43 +5,45 @@ code. It is built with [`ml-regression`](../README.md).
 
 ![The app, with the data, the regression line and a prediction](screenshot.png)
 
-## Start it
+## Install it
 
-You need Rust 1.95 or newer. From the root of the repository:
+There are installers for Windows, macOS and Linux, and commands for the terminal.
+The [main README](../README.md#install-the-app) has the steps for each system.
 
-```sh
-cargo run -p ml-regression-app
-```
-
-The first build takes a while, because the window library is large. The app has
-been tested on Ubuntu, in WSL. On a Linux desktop that uses X11, it also needs
-the package `libxkbcommon-x11-0`.
-
-The buttons at the top right work on every screen: Help explains each step, and
-the other one changes between light and dark mode.
+Afterwards, open **ML Regression** from your list of apps. A click or a key skips
+the opening animation.
 
 ## Use it
 
-### 1. Choose your data
+### 1. Choose a model
 
-![The start screen](start.png)
+![The home screen with the two models](home.png)
 
-First, say what you predict from:
+- **Linear regression** predicts from one value: for example, the price of a car
+  from its km.
+- **Multiple linear regression** predicts from several values: for example, the
+  price of a car from its km, its age and its power.
 
-- **One input**: for example, the price of a car from its km.
-- **Several inputs**: for example, the price of a car from its km, its age and
-  its power.
+The Home button brings you back here at any time.
 
-Then choose a file on the left, or paste your data on the right and press Use this
+### 2. Choose your data
+
+![The screen to choose a file or paste data](start.png)
+
+Choose a file on the left, or paste your data on the right and press Use this
 data. Both work the same way.
 
-- **Files**: click a folder to open it, or a file to use it. In WSL, the Windows
-  files button opens the files of Windows.
+- **Recent files**: click one of the last five files to use it again. See
+  [what the app remembers](#what-the-app-remembers).
+- **Files**: press Browse to choose a file with the window of your system, or use
+  the list: click a folder to open it, or a file to use it. In WSL, as in the
+  picture, there is no Browse button, but the Windows files button opens the
+  files of Windows.
 - **Pasted data**: type it, or copy it from another program, such as cells from
   a spreadsheet.
 
-The data needs at least 2 rows, and 2 columns of numbers. For several inputs, it
-needs at least 3 columns:
+The data needs at least 2 rows, and 2 columns of numbers. For multiple
+linear regression, it needs at least 3 columns:
 
 ```csv
 size,price
@@ -55,18 +57,19 @@ size,price
 - Write decimals with a point, such as `1234.5`.
 - Columns with other text are hidden, and the bar at the bottom says why.
 
-### 2. Choose the columns
+### 3. Choose the columns
 
 ![The screen to choose and name the columns](columns.png)
 
-- **One input**: X is the number you know, and Y is the number to predict.
-- **Several inputs**: check all the numbers you know. Y is the number to
+- **Linear regression**: X is the number you know, and Y is the number to
   predict.
+- **Multiple linear regression**: check all the numbers you know. Y is the number
+  to predict.
 
-You can change the names, and also change your mind about the number of inputs.
+You can change the names, and also change your mind about the model.
 Check the table to see that your data was read correctly, then press Continue.
 
-### 3. Train
+### 4. Train
 
 Press Train to learn from the data.
 
@@ -77,7 +80,7 @@ Press Train to learn from the data.
 Training runs in the background, so the window stays usable. Reset forgets the
 result.
 
-### 4. Check the result
+### 5. Check the result
 
 | Value | Meaning |
 | --- | --- |
@@ -105,13 +108,13 @@ L1 and L2 grow with the number of rows, so do not use them to compare datasets
 of different sizes. The loss only measures the result: it does not change the
 line or the predictions.
 
-### 5. Predict
+### 6. Predict
 
 Type what you know. The estimated Y appears while you type, and as a diamond on
-the graph if there is one input. Estimates far away from your data are less
+the graph with linear regression. Estimates far away from your data are less
 reliable.
 
-### With several inputs
+### With multiple linear regression
 
 ![The app with three inputs](several-inputs.png)
 
@@ -127,8 +130,8 @@ still good, but their separate thetas mean little.
 
 ### Use other data
 
-New data goes back to the first screen, and Columns to the second one. Changing
-only the names keeps the trained model.
+New data goes back to the screen to choose the data, and Columns to the screen to
+choose the columns. Changing only the names keeps the trained model.
 
 ### The graph
 
@@ -136,29 +139,76 @@ only the names keeps the trained model.
 - Hold Ctrl and scroll to zoom
 - Double-click to see everything again
 
-### Files
+### Save your work
 
-These buttons use the folder where you started the app, and replace the file if
-it already exists.
+The app asks where to save each file. In WSL, it saves in the folder of the file
+list instead, and replaces the file if it already exists.
 
-| Button | File |
-| --- | --- |
-| Save model | `theta.csv` |
-| Load model | `theta.csv` |
-| Export graph as SVG | `plot.svg` |
+| Button | What it saves | Suggested name |
+| --- | --- | --- |
+| Save model | The trained model, to use it again with Load model | `theta.csv` |
+| Export graph as SVG | The graph, as an image that stays sharp at any size | `plot.svg` |
+| Screenshot | A picture of the whole window | `ml-regression.png` |
 
 A saved model can only be loaded with the same number of inputs. The car price
 programs can use models with one input.
 
-## The code
+### Change the theme
+
+The Theme button offers light, dark, or the same as the computer.
+
+### What the app remembers
+
+The app remembers the theme, the last model, the last folder and where the last
+five files are. It does not copy your files, except for data you paste: it keeps
+the last one, so that you can use it again.
+
+- Uncheck Remember, next to Recent files, to stop remembering files.
+- Press Forget all to empty the list and delete the pasted data.
+
+Everything is in one folder on your computer. Delete it to start again:
+
+| System | Folder |
+| --- | --- |
+| Windows | `%APPDATA%\ml-regression` |
+| macOS | `~/Library/Application Support/ml-regression` |
+| Linux | `~/.config/ml-regression` |
+
+## For developers
+
+You need Rust 1.95 or newer. From the root of the repository:
+
+```sh
+cargo run -p ml-regression-app
+```
+
+The first build takes a while, because the window library is large. On a Linux
+desktop that uses X11, the app also needs the package `libxkbcommon-x11-0`. The
+installers already take care of it.
+
+GitHub builds the installers with
+[cargo-packager](https://github.com/crabnebula-dev/cargo-packager), and tests them
+on each system. The steps are in
+[`installers.yml`](../.github/workflows/installers.yml).
+
+### The code
 
 | File | Content |
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Opens the window |
 | [`src/state.rs`](src/state.rs) | The data, the model and the actions, with their tests |
+| [`src/kind.rs`](src/kind.rs) | The list of models. A new one starts here |
 | [`src/table.rs`](src/table.rs) | Turns text into columns of numbers |
 | [`src/folder.rs`](src/folder.rs) | Lists the data files of a folder |
+| [`src/settings.rs`](src/settings.rs) | What the app remembers |
+| [`src/dialogs.rs`](src/dialogs.rs) | The windows of the system to open and save files |
+| [`src/screenshot.rs`](src/screenshot.rs) | Saves a picture of the window |
+| [`src/splash.rs`](src/splash.rs) | The opening animation |
+| [`src/icon.rs`](src/icon.rs) | Draws the icon |
+| [`src/home.rs`](src/home.rs) | The home screen |
 | [`src/start.rs`](src/start.rs) | The screen to choose the data |
 | [`src/columns.rs`](src/columns.rs) | The screen to choose X and Y |
 | [`src/theme.rs`](src/theme.rs) | The colors, the cards and the main buttons |
 | [`src/ui.rs`](src/ui.rs) | The screen to train and predict, the top bar and the help |
+| [`icons`](icons) | The icon, in the formats of each system |
+| [`homebrew`](homebrew) | The file that installs the app with Homebrew |
