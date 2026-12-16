@@ -1,14 +1,16 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
+use crate::settings::Settings;
 use crate::splash::Splash;
 use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
-use crate::{columns, dialogs, home, screenshot, start, theme};
+use crate::{columns, dialogs, home, screenshot, settings, start, theme};
 use eframe::egui::{
-    self, Align, Align2, Button, CentralPanel, Color32, ColorImage, ComboBox, DragValue, Grid,
-    Layout, Panel, RichText, ScrollArea, TextEdit, Theme, Ui, Window,
+    self, Align, Align2, Button, CentralPanel, Color32, ColorImage, ComboBox, Context, DragValue,
+    Grid, Layout, Panel, RichText, ScrollArea, TextEdit, ThemePreference, Ui, Window,
 };
 use egui_plot::{Corner, GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use ml_regression::Loss;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -62,6 +64,9 @@ const HELP: [(&str, &str); 8] = [
 
 pub struct App {
     state: State,
+    /// The settings as they are in the file.
+    saved_settings: Settings,
+    settings_folder: Option<PathBuf>,
     help_is_open: bool,
     splash: Splash,
     /// Receives the picture of the window, after a click on Screenshot.
@@ -69,12 +74,31 @@ pub struct App {
 }
 
 impl App {
-    pub fn new() -> Self {
+    pub fn new(ctx: &Context) -> Self {
+        let settings_folder = settings::folder();
+        let settings = settings_folder
+            .as_deref()
+            .map(Settings::load)
+            .unwrap_or_default();
+        ctx.set_theme(settings.theme);
         Self {
-            state: State::new(),
+            state: State::new(settings.clone()),
+            saved_settings: settings,
+            settings_folder,
             help_is_open: false,
             splash: Splash::default(),
             screenshot: None,
+        }
+    }
+
+    /// Saves the settings when they change. The app also works if that fails,
+    /// so there is no message.
+    fn save_settings(&mut self) {
+        if self.state.settings != self.saved_settings {
+            self.saved_settings = self.state.settings.clone();
+            if let Some(folder) = &self.settings_folder {
+                let _ = self.saved_settings.save(folder);
+            }
         }
     }
 
@@ -105,14 +129,19 @@ impl App {
                 if ui.button("Help").clicked() {
                     self.help_is_open = !self.help_is_open;
                 }
-                let (text, theme) = if ui.visuals().dark_mode {
-                    ("Light mode", Theme::Light)
-                } else {
-                    ("Dark mode", Theme::Dark)
-                };
-                if ui.button(text).clicked() {
-                    ui.ctx().set_theme(theme);
-                }
+                ui.menu_button("Theme", |ui| {
+                    let chosen = &mut self.state.settings.theme;
+                    for (theme, name) in [
+                        (ThemePreference::System, "Same as the computer"),
+                        (ThemePreference::Light, "Light"),
+                        (ThemePreference::Dark, "Dark"),
+                    ] {
+                        if ui.selectable_value(chosen, theme, name).clicked() {
+                            ui.ctx().set_theme(theme);
+                            ui.close();
+                        }
+                    }
+                });
                 if ui.button("Screenshot").clicked() {
                     self.screenshot = Some(screenshot::take(ui.ctx()));
                 }
@@ -408,6 +437,7 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.state.update();
         self.save_screenshot();
+        self.save_settings();
         if self.state.is_training() {
             // Look again soon, even if the user does nothing.
             ctx.request_repaint_after(Duration::from_millis(50));

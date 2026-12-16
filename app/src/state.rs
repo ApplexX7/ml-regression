@@ -3,6 +3,7 @@
 
 use crate::folder::Folder;
 use crate::kind::ModelKind;
+use crate::settings::Settings;
 use crate::table::{Column, Table};
 use ml_regression::{Error, Loss, Model, MultiModel, Plot, Trainer};
 use std::env;
@@ -38,6 +39,8 @@ pub struct Message {
 
 pub struct State {
     pub screen: Screen,
+    /// What is remembered for the next time.
+    pub settings: Settings,
     /// The folder shown on the start screen.
     pub folder: Folder,
     /// The text of the field for pasted data.
@@ -77,11 +80,15 @@ pub struct State {
 }
 
 impl State {
-    /// Starts by asking for a model. The list of files shows the home folder.
-    pub fn new() -> Self {
+    /// Starts by asking for a model. The list of files shows the last folder
+    /// used, or the home folder.
+    pub fn new(settings: Settings) -> Self {
         let mut state = Self::empty();
-        if let Some(home) = env::home_dir() {
-            state.open_folder(&home);
+        state.kind = settings.kind;
+        let last = settings.folder.clone().filter(|folder| folder.is_dir());
+        state.settings = settings;
+        if let Some(folder) = last.or_else(env::home_dir) {
+            state.open_folder(&folder);
         }
         state
     }
@@ -89,6 +96,7 @@ impl State {
     fn empty() -> Self {
         Self {
             screen: Screen::Home,
+            settings: Settings::default(),
             folder: Folder::default(),
             pasted: String::new(),
             table: Table::default(),
@@ -118,7 +126,10 @@ impl State {
     /// Shows another folder. If it cannot be read, the current one stays.
     pub fn open_folder(&mut self, path: &Path) {
         match Folder::read(path) {
-            Ok(folder) => self.folder = folder,
+            Ok(folder) => {
+                self.folder = folder;
+                self.settings.folder = Some(path.to_path_buf());
+            }
             Err(e) => self.error(format!("Cannot open {}: {e}", path.display())),
         }
     }
@@ -163,6 +174,7 @@ impl State {
 
     pub fn choose_model(&mut self, kind: ModelKind) {
         self.kind = kind;
+        self.settings.kind = kind;
         self.show_start();
     }
 

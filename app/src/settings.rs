@@ -1,0 +1,122 @@
+//! What the app remembers on this computer, in a small text file.
+
+use crate::kind::ModelKind;
+use eframe::egui::ThemePreference;
+use std::path::{Path, PathBuf};
+use std::{env, fs, io};
+
+const FOLDER: &str = "ml-regression";
+const FILE: &str = "settings.txt";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settings {
+    pub theme: ThemePreference,
+    /// The last model used.
+    pub kind: ModelKind,
+    /// The last folder opened.
+    pub folder: Option<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: ThemePreference::System,
+            kind: ModelKind::default(),
+            folder: None,
+        }
+    }
+}
+
+impl Settings {
+    /// Reads the settings. Without a file, or for lines that are not known, the
+    /// default is used.
+    pub fn load(folder: &Path) -> Self {
+        Self::parse(&fs::read_to_string(folder.join(FILE)).unwrap_or_default())
+    }
+
+    pub fn save(&self, folder: &Path) -> io::Result<()> {
+        fs::create_dir_all(folder)?;
+        fs::write(folder.join(FILE), self.to_text())
+    }
+
+    /// One setting per line: its name, a space and its value.
+    fn to_text(&self) -> String {
+        let theme = match self.theme {
+            ThemePreference::System => "system",
+            ThemePreference::Light => "light",
+            ThemePreference::Dark => "dark",
+        };
+        let kind = match self.kind {
+            ModelKind::Linear => "linear",
+            ModelKind::MultipleLinear => "multiple-linear",
+        };
+        let mut lines = vec![format!("theme {theme}"), format!("model {kind}")];
+        let mut add_path = |name: &str, path: &PathBuf| {
+            // A path with a line break cannot be written on one line.
+            if let Some(path) = path.to_str().filter(|path| !path.contains(['\n', '\r'])) {
+                lines.push(format!("{name} {path}"));
+            }
+        };
+        self.folder.iter().for_each(|path| add_path("folder", path));
+        lines.join("\n") + "\n"
+    }
+
+    fn parse(text: &str) -> Self {
+        let mut settings = Self::default();
+        for (name, value) in text.lines().filter_map(|line| line.split_once(' ')) {
+            match (name, value) {
+                ("theme", "light") => settings.theme = ThemePreference::Light,
+                ("theme", "dark") => settings.theme = ThemePreference::Dark,
+                ("model", "multiple-linear") => settings.kind = ModelKind::MultipleLinear,
+                ("folder", path) => settings.folder = Some(PathBuf::from(path)),
+                _ => {}
+            }
+        }
+        settings
+    }
+}
+
+/// The folder for the settings, which is different on each system.
+pub fn folder() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        env::home_dir().map(|home| home.join("Library/Application Support"))
+    } else {
+        env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| env::home_dir().map(|home| home.join(".config")))
+    };
+    Some(base?.join(FOLDER))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_was_saved() {
+        let folder = env::temp_dir().join(format!("ml-regression-settings-{}", std::process::id()));
+        assert_eq!(Settings::load(&folder), Settings::default());
+        let settings = Settings {
+            theme: ThemePreference::Dark,
+            kind: ModelKind::MultipleLinear,
+            folder: Some(PathBuf::from("/home/me/My data")),
+        };
+        settings.save(&folder).unwrap();
+        let loaded = Settings::load(&folder);
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(loaded, settings);
+    }
+
+    #[test]
+    fn ignores_lines_that_are_not_known() {
+        let settings =
+            Settings::parse("theme purple\nsomething\nnew-setting 1\n\nmodel multiple-linear");
+        let expected = Settings {
+            kind: ModelKind::MultipleLinear,
+            ..Settings::default()
+        };
+        assert_eq!(settings, expected);
+    }
+}

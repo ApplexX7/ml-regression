@@ -7,6 +7,7 @@ mod home;
 mod icon;
 mod kind;
 mod screenshot;
+mod settings;
 mod splash;
 mod start;
 mod state;
@@ -35,7 +36,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|context| {
             theme::apply(&context.egui_ctx);
-            Ok(Box::new(ui::App::new()))
+            Ok(Box::new(ui::App::new(&context.egui_ctx)))
         }),
     )
 }
