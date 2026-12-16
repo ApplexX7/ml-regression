@@ -1,0 +1,151 @@
+name: Installers
+
+on:
+  push:
+    branches: [desktop-app]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An old version, so that the app also starts on older systems.
+          - os: ubuntu-22.04
+            formats: deb,appimage
+          - os: windows-latest
+            formats: nsis
+          - os: macos-latest
+            formats: app,dmg
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag is the version of the project
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Tests
+        run: cargo test --workspace --all-features
+
+      - name: Build
+        if: runner.os != 'macOS'
+        run: cargo build --release -p ml-regression-app
+
+      - name: Build for Apple chips and Intel
+        if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release -p ml-regression-app --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p target/release
+          lipo -create -output target/release/ml-regression-app \
+            target/{aarch64,x86_64}-apple-darwin/release/ml-regression-app
+
+      - name: Make the installers
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -q
+            sudo apt-get install -qy libxkbcommon-x11-0 libfuse2
+          fi
+          cargo install cargo-packager --version 0.11.8 --locked
+          cd app
+          cargo packager --release --formats ${{ matrix.formats }}
+
+      - name: Give the files the same name in every version
+        run: |
+          ls -la target/installers
+          mkdir out
+          cd target/installers
+          case "$RUNNER_OS" in
+            Linux)
+              mv *.deb ../../out/ML-Regression-linux-amd64.deb
+              mv *.AppImage ../../out/ML-Regression-linux-x86_64.AppImage ;;
+            Windows) mv *.exe ../../out/ML-Regression-windows-x64.exe ;;
+            macOS) mv *.dmg ../../out/ML-Regression-macos.dmg ;;
+          esac
+
+      - name: Install and open the app on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -qy ./out/ML-Regression-linux-amd64.deb xvfb imagemagick
+          desktop-file-validate /usr/share/applications/ml-regression-app.desktop || true
+          cat /usr/share/applications/ml-regression-app.desktop
+          chmod +x out/*.AppImage
+          for app in ml-regression-app "$PWD/out/ML-Regression-linux-x86_64.AppImage"; do
+            xvfb-run -a -s "-screen 0 1280x800x24" bash -c "
+              '$app' & sleep 8
+              import -window root screenshot-\$(basename '$app').png
+              kill %1"
+          done
+
+      - name: Install and open the app on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach out/ML-Regression-macos.dmg -mountpoint /tmp/dmg
+          cp -R "/tmp/dmg/ML Regression.app" /Applications/
+          hdiutil detach /tmp/dmg
+          codesign --verify --deep --strict --verbose=2 "/Applications/ML Regression.app"
+          lipo -archs "/Applications/ML Regression.app/Contents/MacOS/ml-regression-app"
+          open "/Applications/ML Regression.app"
+          sleep 10
+          pgrep -l ml-regression
+          screencapture -x screenshot-macos.png || true
+
+      - name: Install the app on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process out/ML-Regression-windows-x64.exe -ArgumentList /S -Wait
+          Get-ChildItem "$env:LOCALAPPDATA/ML Regression"
+          if (-not (Test-Path "$env:LOCALAPPDATA/ML Regression/ml-regression-app.exe")) { exit 1 }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ runner.os }}
+          path: out/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os != 'Windows'
+        with:
+          name: screenshots-${{ runner.os }}
+          path: screenshot*.png
+
+  # Only if all the systems worked.
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installers-*
+          path: out
+          merge-multiple: true
+      - name: Add the installers to the release
+        run: |
+          # The release may already exist, with its notes.
+          gh release view "$GITHUB_REF_NAME" ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}"
+          (cd out && sha256sum * > checksums.txt)
+          gh release upload "$GITHUB_REF_NAME" out/* --clobber
