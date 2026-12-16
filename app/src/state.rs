@@ -260,6 +260,7 @@ impl State {
     /// Uses the chosen columns. The model is forgotten if the numbers change,
     /// but not if only the names change.
     pub fn use_columns(&mut self) {
+        self.settings.kind = self.kind;
         let chosen = self.chosen_inputs();
         let columns = &self.table.columns;
         let x: Vec<Vec<f64>> = (0..self.table.len())
@@ -863,5 +864,16 @@ mod tests {
         state.settings.remember_files = false;
         state.use_pasted();
         assert!(state.settings.recent.is_empty() && !copy.0.exists());
+    }
+
+    #[test]
+    fn remembers_the_last_model_used() {
+        let mut state = State::empty();
+        state.choose_model(ModelKind::Linear);
+        state.load("a,b,c\n1,2,5\n3,4,6\n", "test");
+        // The model can still change on the screen of the columns.
+        state.kind = ModelKind::MultipleLinear;
+        state.use_columns();
+        assert_eq!(state.settings.kind, ModelKind::MultipleLinear);
     }
 }
