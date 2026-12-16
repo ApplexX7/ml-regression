@@ -54,10 +54,39 @@ impl Model {
         self.theta0 + (self.theta1 * x)
     }
 
-    /// Mean squared error on the given points. 0 is a perfect fit.
-    pub fn mean_squared_error(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
+    /// Measures how far the estimates are from `y`, with the [`Loss`] of your
+    /// choice. 0 is a perfect fit, and lower is better.
+    ///
+    /// ```
+    /// use ml_regression::{Loss, Model};
+    ///
+    /// let model = Model { theta0: 0.0, theta1: 1.0 }; // estimate(x) = x
+    /// let x = [1000.0, 2000.0, 3000.0];
+    /// let y = [900.0, 2200.0, 2700.0]; // the errors are 100, -200 and 300
+    ///
+    /// // The default is the root mean squared error.
+    /// let rmse = model.loss(Loss::default(), &x, &y)?;
+    /// assert!((rmse - 216.02).abs() < 0.01);
+    ///
+    /// // Any other loss.
+    /// assert_eq!(model.loss(Loss::L1, &x, &y)?, 600.0);
+    /// assert_eq!(model.loss(Loss::Mae, &x, &y)?, 200.0);
+    /// assert_eq!(model.loss(Loss::L2, &x, &y)?, 140_000.0);
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    ///
+    /// To measure how good the model is on new data, use points that were not
+    /// used for training.
+    pub fn loss(&self, loss: Loss, x: &[f64], y: &[f64]) -> Result<f64, Error> {
         check_data(x, y)?;
-        Ok(Loss::Mse.calculate(&self.estimate_all(x), y))
+        Ok(loss.calculate(&self.estimate_all(x), y))
+    }
+
+    /// Mean squared error on the given points. 0 is a perfect fit.
+    ///
+    /// The same as [`Model::loss`] with [`Loss::Mse`].
+    pub fn mean_squared_error(&self, x: &[f64], y: &[f64]) -> Result<f64, Error> {
+        self.loss(Loss::Mse, x, y)
     }
 
     /// R² score (coefficient of determination) on the given points.
@@ -322,5 +351,44 @@ mod tests {
         assert_eq!(perfect.r_squared(&x, &y), Ok(1.0));
         assert_eq!(mean_only.r_squared(&x, &y), Ok(0.0));
         assert_eq!(perfect.r_squared(&x, &[4.0; 3]), Err(Error::ConstantY));
+    }
+
+    #[test]
+    fn loss_measures_the_errors_of_the_model() {
+        let model = Model {
+            theta0: 1.0,
+            theta1: 2.0,
+        };
+        // Estimates are 3, 5 and 7; errors are 0, 1 and -2.
+        let (x, y) = ([1.0, 2.0, 3.0], [3.0, 4.0, 9.0]);
+        assert_eq!(model.loss(Loss::L1, &x, &y), Ok(3.0));
+        assert_eq!(model.loss(Loss::Mae, &x, &y), Ok(1.0));
+        assert_eq!(model.loss(Loss::L2, &x, &y), Ok(5.0));
+        assert_eq!(
+            model.loss(Loss::Mse, &x, &y),
+            model.mean_squared_error(&x, &y)
+        );
+        assert_eq!(model.loss(Loss::Rmse, &x, &y), Ok((5.0_f64 / 3.0).sqrt()));
+        for &loss in Loss::ALL {
+            assert_eq!(model.loss(loss, &[], &[]), Err(Error::NotEnoughData));
+        }
+    }
+
+    #[test]
+    fn training_finds_the_lowest_squared_losses() {
+        let (x, y) = ([1.0, 2.0, 4.0, 7.0], [3.0, 4.0, 9.0, 12.0]);
+        let best = Trainer::new().fit(&x, &y).unwrap();
+        for (d0, d1) in [(0.1, 0.0), (-0.1, 0.0), (0.0, 0.1), (0.0, -0.1)] {
+            let other = Model {
+                theta0: best.theta0 + d0,
+                theta1: best.theta1 + d1,
+            };
+            for loss in [Loss::L2, Loss::Mse, Loss::Rmse] {
+                assert!(
+                    best.loss(loss, &x, &y).unwrap() < other.loss(loss, &x, &y).unwrap(),
+                    "{loss}"
+                );
+            }
+        }
     }
 }
