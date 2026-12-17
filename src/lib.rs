@@ -1,4 +1,5 @@
-//! Linear regression with one or several inputs, trained with gradient descent.
+//! Linear and logistic regression with one or several inputs, trained with
+//! gradient descent.
 //!
 //! ```
 //! use ml_regression::Trainer;
@@ -16,6 +17,9 @@
 //! For several inputs, see [`Trainer::fit_multi`]. To measure the errors of a
 //! model, see [`Loss`] and [`Model::loss`].
 //!
+//! To answer yes or no instead of estimating a number, see
+//! [`Trainer::fit_logistic`] and [`LogisticModel`].
+//!
 //! # Optional features
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
@@ -26,6 +30,7 @@
 mod error;
 #[cfg(feature = "csv")]
 mod file;
+mod logistic;
 mod loss;
 mod multi;
 #[cfg(feature = "plot")]
@@ -34,6 +39,7 @@ mod plot;
 pub use error::Error;
 #[cfg(feature = "csv")]
 pub use file::{FileError, csv_columns, read_csv, read_csv_multi};
+pub use logistic::{ConfusionMatrix, LogisticModel};
 pub use loss::Loss;
 pub use multi::MultiModel;
 #[cfg(feature = "plot")]
@@ -104,7 +110,8 @@ impl Model {
     }
 }
 
-/// Trains a [`Model`] or a [`MultiModel`] with gradient descent.
+/// Trains a [`Model`], a [`MultiModel`] or a [`LogisticModel`] with gradient
+/// descent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trainer {
     learning_rate: f64,

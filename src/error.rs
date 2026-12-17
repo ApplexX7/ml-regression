@@ -35,9 +35,19 @@ pub enum Error {
     },
     /// All `y` values are identical, so R² is undefined.
     ConstantY,
+    /// An answer is neither 0 (no) nor 1 (yes). Only for
+    /// [`LogisticModel`](crate::LogisticModel).
+    InvalidAnswer {
+        /// Position of the answer in `y`, starting at 0.
+        index: usize,
+    },
+    /// All the answers are the same, so there is nothing to tell apart. Only for
+    /// [`LogisticModel`](crate::LogisticModel).
+    SingleAnswer,
     /// The learning rate is not a finite number greater than 0.
     InvalidLearningRate,
-    /// The parameters grew to infinity: the learning rate is too high.
+    /// The parameters grew to infinity, or got worse instead of better: the
+    /// learning rate is too high.
     Diverged,
     /// The graph could not be drawn, for example because the values are too
     /// large.
@@ -65,6 +75,14 @@ impl fmt::Display for Error {
                 )
             }
             Error::ConstantY => write!(f, "all y values are identical, R² is undefined"),
+            Error::InvalidAnswer { index } => write!(
+                f,
+                "answer {index} (counting from 0) must be 0 for no or 1 for yes"
+            ),
+            Error::SingleAnswer => write!(
+                f,
+                "all answers are the same, at least one yes (1) and one no (0) are needed"
+            ),
             Error::InvalidLearningRate => write!(
                 f,
                 "the learning rate must be a finite number greater than 0"
