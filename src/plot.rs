@@ -1,6 +1,6 @@
 use crate::logistic::check_answers;
 use crate::multi::check_rows;
-use crate::{Error, LogisticModel, Model, MultiModel, check_data};
+use crate::{Error, LogisticModel, Losses, Model, MultiModel, Split, check_data};
 use plotters::coord::Shift;
 use plotters::coord::types::RangedCoordf64;
 use plotters::prelude::*;
@@ -20,11 +20,27 @@ const DASHES: usize = 80;
 /// The points of logistic regression are half transparent.
 const DATA_STYLE: RGBAColor = RGBAColor(POINT_COLOR.0, POINT_COLOR.1, POINT_COLOR.2, 0.5);
 
+/// The same for the data that the model has never seen.
+const TEST_STYLE: RGBAColor = RGBAColor(LINE_COLOR.0, LINE_COLOR.1, LINE_COLOR.2, 0.7);
+
+/// The bars of the effects: the height of a row and of its bar, and the sides of the
+/// space for the bars. The names are on the left.
+const BAR_ROW: i32 = 36;
+const BAR: i32 = 20;
+const BAR_SIDES: (i32, i32) = (230, 870);
+/// The space for the number at the end of a bar.
+const BAR_NUMBER: i32 = 80;
+/// Longer names are cut.
+const NAME_LENGTH: usize = 26;
+
 type Canvas<'a> = DrawingArea<SVGBackend<'a>, Shift>;
 type Chart<'a> = ChartContext<'a, SVGBackend<'a>, Cartesian2d<RangedCoordf64, RangedCoordf64>>;
 type Failure = Box<dyn std::error::Error>;
 /// The range of an axis, and a function that writes its numbers.
 type Axis<'a> = (Range<f64>, &'a dyn Fn(&f64) -> String);
+
+/// The name of some points, their color, and where they are.
+type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 
 /// Draws graphs as SVG images.
 ///
@@ -35,6 +51,15 @@ type Axis<'a> = (Range<f64>, &'a dyn Fn(&f64) -> String);
 /// - [`logistic_to_svg`](Plot::logistic_to_svg): the data and the curve of a logistic
 ///   regression
 /// - [`loss_to_svg`](Plot::loss_to_svg): how the loss goes down during training
+///
+/// These show if a model is good, and if it is
+/// [overfitting](crate#is-the-model-good):
+///
+/// - [`test_loss_to_svg`](Plot::test_loss_to_svg): the loss on the training data and on
+///   new data
+/// - [`multi_test_to_svg`](Plot::multi_test_to_svg): like `multi_to_svg`, with a color
+///   for the training data and one for new data
+/// - [`effects_to_svg`](Plot::effects_to_svg): how much each input counts
 ///
 /// Needs the `plot` feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -166,7 +191,7 @@ impl Plot {
     ///
     /// `x` and `y` are the same as for
     /// [`Trainer::fit_multi`](crate::Trainer::fit_multi). To see how good the estimates
-    /// are for new data, use rows that were not used for training.
+    /// are for new data, use [`Plot::multi_test_to_svg`].
     ///
     /// Without names, the axes are called "Real value" and "Estimate".
     ///
@@ -193,40 +218,83 @@ impl Plot {
         y: &[f64],
         model: &MultiModel,
     ) -> Result<String, Error> {
-        check_rows(x, y)?;
-        let estimates = x
-            .iter()
-            .map(|row| model.estimate(row.as_ref()))
-            .collect::<Result<Vec<_>, _>>()?;
+        let points = estimates(x, y, model)?;
         let mut svg = String::new();
         self.or_labels("Real value", "Estimate")
-            .draw_estimates(&mut svg, y, &estimates)
+            .draw_estimates(&mut svg, &[("Data", DATA_STYLE, points)])
             .map_err(|_| Error::Drawing)?;
         Ok(svg)
     }
 
-    fn draw_estimates(
+    /// Like [`Plot::multi_to_svg`], with one color for the training data and another one
+    /// for the new data of a [`Split`].
+    ///
+    /// It shows if the model is [overfitting](crate#is-the-model-good):
+    ///
+    /// - **All the points are close to the line**: the model is good.
+    /// - **Only the training data is close to it**: the model is overfitting.
+    /// - **No points are close to it**: the model is too simple for this data, or the
+    ///   inputs do not explain the result.
+    ///
+    /// ```
+    /// use ml_regression::{Plot, Split, Trainer};
+    ///
+    /// let homes = [
+    ///     [30.0, 1.0], [42.0, 2.0], [50.0, 2.0], [58.0, 2.0], [65.0, 3.0],
+    ///     [71.0, 3.0], [80.0, 3.0], [88.0, 4.0], [95.0, 3.0], [120.0, 5.0],
+    /// ];
+    /// let prices = [105.0, 148.0, 160.0, 186.0, 215.0, 226.0, 247.0, 285.0, 288.0, 384.0];
+    ///
+    /// let data = Split::new(&homes, &prices, 0.3)?;
+    /// let model = Trainer::new().fit_multi(&data.train_x, &data.train_y)?;
+    /// let svg = Plot::new()
+    ///     .title("Home prices")
+    ///     .multi_test_to_svg(&data, &model)?;
+    /// // std::fs::write("estimates.svg", svg) saves the image.
+    /// # assert!(svg.contains("New data"));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn multi_test_to_svg<R: AsRef<[f64]>>(
         &self,
-        svg: &mut String,
-        y: &[f64],
-        estimates: &[f64],
-    ) -> Result<(), Failure> {
+        data: &Split<R>,
+        model: &MultiModel,
+    ) -> Result<String, Error> {
+        let train = estimates(&data.train_x, &data.train_y, model)?;
+        let test = estimates(&data.test_x, &data.test_y, model)?;
+        let groups = [
+            ("Training data", DATA_STYLE, train),
+            ("New data", TEST_STYLE, test),
+        ];
+        let mut svg = String::new();
+        self.or_labels("Real value", "Estimate")
+            .draw_estimates(&mut svg, &groups)
+            .map_err(|_| Error::Drawing)?;
+        Ok(svg)
+    }
+
+    /// Draws groups of points, each one with its name and its color. A point is a real
+    /// value and its estimate.
+    fn draw_estimates(&self, svg: &mut String, groups: &[Group]) -> Result<(), Failure> {
         // Both axes have the same range, so the line goes from corner to corner.
-        let range = axis(y.iter().chain(estimates).copied())?;
+        let points = groups.iter().flat_map(|(_, _, points)| points);
+        let range = axis(points.flat_map(|&(y, estimate)| [y, estimate]))?;
         let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
         let text = |v: &f64| long_tick(*v, &range);
         let mut chart = self.chart(&root, (range.clone(), &text), (range.clone(), &text))?;
 
         let line = [range.start, range.end].map(|v| (v, v));
         chart
-            .draw_series([PathElement::new(line, LINE_COLOR.stroke_width(2))])?
+            .draw_series([PathElement::new(line, TEXT_COLOR.stroke_width(2))])?
             .label("Perfect estimate")
-            .legend(|(x, y)| PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2)));
-        let points = y.iter().zip(estimates);
-        chart
-            .draw_series(points.map(|(&y, &e)| Circle::new((y, e), 5, DATA_STYLE.filled())))?
-            .label("Data")
-            .legend(|(x, y)| Circle::new((x + 10, y), 5, DATA_STYLE.filled()));
+            .legend(|(x, y)| PathElement::new([(x, y), (x + 20, y)], TEXT_COLOR.stroke_width(2)));
+        for (name, color, points) in groups {
+            let color = *color;
+            let circles = points.iter().map(|&p| Circle::new(p, 5, color.filled()));
+            chart
+                .draw_series(circles)?
+                .label(*name)
+                .legend(move |(x, y)| Circle::new((x + 10, y), 5, color.filled()));
+        }
         legend(&mut chart, SeriesLabelPosition::UpperLeft)?;
 
         root.present()?;
@@ -363,6 +431,9 @@ impl Plot {
     /// A good training goes down quickly, and then stays flat. If the curve still goes
     /// down at the end, more iterations or a larger learning rate can help.
     ///
+    /// This is only the loss on the data that the model learns from. To see if the model
+    /// is also good on new data, use [`Plot::test_loss_to_svg`].
+    ///
     /// Without names, the axes are called "Step" and "Loss".
     ///
     /// ```
@@ -381,12 +452,7 @@ impl Plot {
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn loss_to_svg(&self, losses: &[f64]) -> Result<String, Error> {
-        if losses.len() < 2 {
-            return Err(Error::NotEnoughData);
-        }
-        if losses.iter().any(|loss| !loss.is_finite()) {
-            return Err(Error::NonFiniteInput);
-        }
+        check_losses(losses)?;
         let mut svg = String::new();
         self.or_labels("Step", "Loss")
             .draw_losses(&mut svg, losses)
@@ -396,29 +462,13 @@ impl Plot {
 
     fn draw_losses(&self, svg: &mut String, losses: &[f64]) -> Result<(), Failure> {
         let steps = losses.len() - 1;
-        // From 0, because this is the best loss.
-        let y_axis = 0.0..axis(losses.iter().copied().chain([0.0]))?.end;
-        // Some space on the right, for the last point.
-        let x_axis = 0.0..steps as f64 * 1.03;
+        let highest = axis(losses.iter().copied().chain([0.0]))?.end;
         let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
-        let whole = |v: &f64| match v.fract() == 0.0 {
-            true => format!("{v}"),
-            // There is no half step.
-            false => String::new(),
-        };
-        let mut chart = self.chart(
-            &root,
-            (x_axis, &whole),
-            (y_axis.clone(), &|v| long_tick(*v, &y_axis)),
-        )?;
+        let mut chart = self.loss_chart(&root, steps, highest)?;
 
-        // More points than pixels would only make the file large.
-        let gap = steps.div_ceil(CURVE_PIECES * 2);
         let last = (steps as f64, losses[steps]);
-        let curve = losses.iter().enumerate().step_by(gap);
-        let curve = curve.map(|(step, &loss)| (step as f64, loss)).chain([last]);
         chart.draw_series([PathElement::new(
-            curve.collect::<Vec<_>>(),
+            loss_curve(losses, highest),
             LINE_COLOR.stroke_width(2),
         )])?;
         for (radius, color) in [(7, WHITE), (5, LINE_COLOR)] {
@@ -431,6 +481,228 @@ impl Plot {
             .pos(Pos::new(HPos::Right, VPos::Bottom));
         let text = Text::new(short(last.1), (5, -10), style);
         chart.draw_series([EmptyElement::at(last) + text])?;
+
+        root.present()?;
+        Ok(())
+    }
+
+    /// Draws the loss of each step on the training data and on new data, and returns the
+    /// SVG code.
+    ///
+    /// `losses` comes from [`Trainer::fit_and_test`](crate::Trainer::fit_and_test),
+    /// [`Trainer::fit_multi_and_test`](crate::Trainer::fit_multi_and_test) or
+    /// [`Trainer::fit_logistic_and_test`](crate::Trainer::fit_logistic_and_test).
+    ///
+    /// It shows if the model is [overfitting](crate#is-the-model-good):
+    ///
+    /// - **Both lines go down and end close to each other**: the model is as good on new
+    ///   data as on the training data.
+    /// - **The line of the new data goes up again, or ends far above the other one**: the
+    ///   model is overfitting.
+    /// - **Both lines stay high**: the model is too simple for this data, or the inputs
+    ///   do not explain the result.
+    ///
+    /// The last losses are written in the legend. The losses before and at the start of
+    /// the training can be so large that the end would look flat. The graph then shows
+    /// the end, and the first steps are above it.
+    ///
+    /// Without names, the axes are called "Step" and "Loss".
+    ///
+    /// ```
+    /// use ml_regression::{Plot, Split, Trainer};
+    ///
+    /// let visits = [[1.0], [2.0], [3.0], [3.0], [4.0], [5.0], [6.0], [7.0], [8.0], [9.0]];
+    /// let bought = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0];
+    ///
+    /// let data = Split::new(&visits, &bought, 0.3)?;
+    /// let (model, losses) = Trainer::new().fit_logistic_and_test(&data)?;
+    /// let svg = Plot::new()
+    ///     .title("Is the model good on new data?")
+    ///     .y_label("Log loss")
+    ///     .test_loss_to_svg(&losses)?;
+    /// // std::fs::write("loss.svg", svg) saves the image.
+    /// # assert!(svg.contains("New data"));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn test_loss_to_svg(&self, losses: &Losses) -> Result<String, Error> {
+        check_losses(&losses.train)?;
+        check_losses(&losses.test)?;
+        if losses.train.len() != losses.test.len() {
+            return Err(Error::LengthMismatch {
+                x: losses.train.len(),
+                y: losses.test.len(),
+            });
+        }
+        let mut svg = String::new();
+        self.or_labels("Step", "Loss")
+            .draw_test_losses(&mut svg, losses)
+            .map_err(|_| Error::Drawing)?;
+        Ok(svg)
+    }
+
+    fn draw_test_losses(&self, svg: &mut String, losses: &Losses) -> Result<(), Failure> {
+        let steps = losses.train.len() - 1;
+        let all = losses.train.iter().chain(&losses.test).copied();
+        let highest = axis(all.chain([0.0]))?.end;
+        // The end has to be visible. For a perfect model, it is 0.
+        let end = losses.train[steps].max(losses.test[steps]);
+        let highest = highest.min((end * 4.0).max(highest * 1e-6));
+
+        let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
+        let mut chart = self.loss_chart(&root, steps, highest)?;
+        for (name, losses, color) in [
+            ("Training data", &losses.train, POINT_COLOR),
+            ("New data", &losses.test, LINE_COLOR),
+        ] {
+            let curve = loss_curve(losses, highest);
+            chart
+                .draw_series([PathElement::new(curve, color.stroke_width(2))])?
+                .label(format!("{name}: {}", short(losses[steps])))
+                .legend(move |(x, y)| {
+                    PathElement::new([(x, y), (x + 20, y)], color.stroke_width(2))
+                });
+        }
+        legend(&mut chart, SeriesLabelPosition::UpperRight)?;
+
+        root.present()?;
+        Ok(())
+    }
+
+    /// The axes of the graphs of the loss.
+    fn loss_chart<'a>(
+        &self,
+        root: &Canvas<'a>,
+        steps: usize,
+        highest: f64,
+    ) -> Result<Chart<'a>, Failure> {
+        // From 0, because this is the best loss.
+        let y_axis = 0.0..highest;
+        // Some space on the right, for the last point.
+        let x_axis = 0.0..steps as f64 * 1.03;
+        let whole = |v: &f64| match v.fract() == 0.0 {
+            true => format!("{v}"),
+            // There is no half step.
+            false => String::new(),
+        };
+        self.chart(
+            root,
+            (x_axis, &whole),
+            (y_axis.clone(), &|v| long_tick(*v, &y_axis)),
+        )
+    }
+
+    /// Draws how much each input counts as bars, and returns the SVG code.
+    ///
+    /// `effects` comes from [`MultiModel::input_effects`] or
+    /// [`LogisticModel::input_effects`], and `names` has the name of each input. The
+    /// input that counts the most is at the top.
+    ///
+    /// - **A long bar**: the model relies on this input. If one bar is much longer than
+    ///   all the others, the estimates are only as good as this input.
+    /// - **A very short bar**: the input hardly matters. Leaving it out makes the model
+    ///   simpler, and can help against [overfitting](crate#is-the-model-good).
+    /// - **Blue, to the right**: the estimate grows with the input. For logistic
+    ///   regression, yes becomes more likely.
+    /// - **Orange, to the left**: the estimate gets lower when the input grows.
+    ///
+    /// The name of the horizontal axis is written below the bars. Without one, it is
+    /// "Effect of each input". The vertical axis has no name.
+    ///
+    /// ```
+    /// use ml_regression::{Plot, Trainer};
+    ///
+    /// // The size, the number of rooms and the age of each home.
+    /// let homes = [
+    ///     [30.0, 1.0, 12.0], [50.0, 2.0, 40.0], [65.0, 2.0, 5.0],
+    ///     [80.0, 3.0, 31.0], [95.0, 3.0, 18.0], [120.0, 5.0, 25.0],
+    /// ];
+    /// let prices = [112.0, 148.0, 224.0, 251.0, 309.0, 388.0];
+    /// let model = Trainer::new().fit_multi(&homes, &prices)?;
+    ///
+    /// let svg = Plot::new()
+    ///     .title("What makes a home expensive?")
+    ///     .effects_to_svg(&["Size", "Rooms", "Age"], &model.input_effects(&homes)?)?;
+    /// // std::fs::write("effects.svg", svg) saves the image.
+    /// # assert!(svg.contains("Rooms"));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn effects_to_svg<S: AsRef<str>>(
+        &self,
+        names: &[S],
+        effects: &[f64],
+    ) -> Result<String, Error> {
+        if names.len() != effects.len() {
+            return Err(Error::InputCountMismatch {
+                expected: effects.len(),
+                found: names.len(),
+            });
+        }
+        if effects.is_empty() {
+            return Err(Error::NoInputs);
+        }
+        if effects.iter().any(|effect| !effect.is_finite()) {
+            return Err(Error::NonFiniteInput);
+        }
+        let mut bars: Vec<_> = names.iter().map(AsRef::as_ref).zip(effects).collect();
+        bars.sort_by(|(_, a), (_, b)| b.abs().total_cmp(&a.abs()));
+        let mut svg = String::new();
+        self.or_labels("Effect of each input", "")
+            .draw_effects(&mut svg, &bars)
+            .map_err(|_| Error::Drawing)?;
+        Ok(svg)
+    }
+
+    fn draw_effects(&self, svg: &mut String, bars: &[(&str, &f64)]) -> Result<(), Failure> {
+        let lowest = bars.iter().fold(0.0, |min: f64, (_, v)| min.min(**v));
+        let highest = bars.iter().fold(0.0, |max: f64, (_, v)| max.max(**v));
+        let span = match highest - lowest {
+            0.0 => 1.0,
+            span if span.is_finite() => span,
+            _ => return Err(Error::Drawing.into()),
+        };
+        let left = BAR_SIDES.0 + if lowest < 0.0 { BAR_NUMBER } else { 0 };
+        let right = BAR_SIDES.1 - if highest > 0.0 { BAR_NUMBER } else { 0 };
+        let place = |v: f64| left + ((v - lowest) / span * f64::from(right - left)).round() as i32;
+
+        let top = 70;
+        let bottom = top + BAR_ROW * i32::try_from(bars.len())?;
+        let root = SVGBackend::with_string(svg, (SIZE.0, (bottom + 60) as u32)).into_drawing_area();
+        root.fill(&WHITE)?;
+        let middle = SIZE.0 as i32 / 2;
+        let text = |size: i32, color: &'static RGBColor, side| {
+            TextStyle::from(("sans-serif", size).into_font())
+                .color(color)
+                .pos(Pos::new(side, VPos::Center))
+        };
+        let center = text(24, &TITLE_COLOR, HPos::Center);
+        root.draw(&Text::new(self.title.as_str(), (middle, 34), center))?;
+        let center = text(14, &TEXT_COLOR, HPos::Center);
+        let below = ((BAR_SIDES.0 + BAR_SIDES.1) / 2, bottom + 30);
+        root.draw(&Text::new(self.x_label.as_str(), below, center))?;
+
+        for (row, &(name, &effect)) in (0..).zip(bars) {
+            let y = top + BAR_ROW * row + BAR_ROW / 2;
+            let (color, side, gap) = match effect < 0.0 {
+                true => (LINE_COLOR, HPos::Right, -8),
+                false => (POINT_COLOR, HPos::Left, 8),
+            };
+            let corners = [(place(0.0), y - BAR / 2), (place(effect), y + BAR / 2)];
+            root.draw(&Rectangle::new(corners, color.filled()))?;
+            let number = Text::new(
+                short(effect),
+                (place(effect) + gap, y),
+                text(14, &TITLE_COLOR, side),
+            );
+            root.draw(&number)?;
+            let mut name: String = name.to_string();
+            if name.chars().count() > NAME_LENGTH {
+                name = name.chars().take(NAME_LENGTH - 1).chain(['…']).collect();
+            }
+            let style = text(14, &TITLE_COLOR, HPos::Right);
+            root.draw(&Text::new(name, (BAR_SIDES.0 - 14, y), style))?;
+        }
+        let zero = [(place(0.0), top), (place(0.0), bottom)];
+        root.draw(&PathElement::new(zero, TEXT_COLOR.stroke_width(1)))?;
 
         root.present()?;
         Ok(())
@@ -476,6 +748,47 @@ impl Plot {
             .draw()?;
         Ok(chart)
     }
+}
+
+/// The real value and the estimate of each row.
+fn estimates<R: AsRef<[f64]>>(
+    x: &[R],
+    y: &[f64],
+    model: &MultiModel,
+) -> Result<Vec<(f64, f64)>, Error> {
+    check_rows(x, y)?;
+    let rows = x.iter().zip(y);
+    rows.map(|(row, &y)| Ok((y, model.estimate(row.as_ref())?)))
+        .collect()
+}
+
+fn check_losses(losses: &[f64]) -> Result<(), Error> {
+    if losses.len() < 2 {
+        return Err(Error::NotEnoughData);
+    }
+    if losses.iter().any(|loss| !loss.is_finite()) {
+        return Err(Error::NonFiniteInput);
+    }
+    Ok(())
+}
+
+/// The points of a curve of losses, without the parts above `highest`.
+fn loss_curve(losses: &[f64], highest: f64) -> Vec<(f64, f64)> {
+    let steps = losses.len() - 1;
+    let at = |step: usize| (step as f64, losses[step]);
+    let start = losses.iter().rposition(|&loss| loss > highest);
+    let mut curve = Vec::new();
+    if let Some(above) = start.filter(|&above| above < steps) {
+        // Where the curve enters the graph.
+        let ((x, before), (_, after)) = (at(above), at(above + 1));
+        curve.push((x + (before - highest) / (before - after), highest));
+    }
+    let start = start.map_or(0, |above| above + 1);
+    // More points than pixels would only make the file large.
+    let gap = steps.div_ceil(CURVE_PIECES * 2);
+    curve.extend((start..losses.len()).step_by(gap).map(at));
+    curve.push(at(steps));
+    curve
 }
 
 fn legend(chart: &mut Chart, position: SeriesLabelPosition) -> Result<(), Failure> {
@@ -648,7 +961,7 @@ mod tests {
         let svg = Plot::new().multi_to_svg(&x, &y, &model(0.0)).unwrap();
         // Three points, and one in the legend.
         assert_eq!(count_points(&svg), 4);
-        for text in ["Real value", "Estimate", "Perfect estimate", "#F47230"] {
+        for text in ["Real value", "Estimate", "Perfect estimate"] {
             assert!(svg.contains(text), "{text}");
         }
         let millions = y.map(|y| y * 1e6);
@@ -759,6 +1072,98 @@ mod tests {
         assert_eq!(draw(&[1.0]), Error::NotEnoughData);
         assert_eq!(draw(&[1.0, f64::INFINITY]), Error::NonFiniteInput);
         assert_eq!(draw(&[f64::MAX, 1.0]), Error::Drawing);
+    }
+
+    #[test]
+    fn draws_the_loss_on_new_data() {
+        let losses = Losses {
+            train: vec![1e6, 400.0, 30.0, 10.0],
+            test: vec![1e6, 500.0, 40.0, 60.0],
+        };
+        let svg = Plot::new().test_loss_to_svg(&losses).unwrap();
+        for text in ["Training data: 10", "New data: 60", "#257DE0", "#F47230"] {
+            assert!(svg.contains(text), "{text}");
+        }
+        // The axis ends at four times the last loss, so the end is not flat.
+        let number = |text| svg.lines().any(|line| line == text);
+        assert!(number("200") && !number("1M"));
+
+        let draw = |train: &[f64], test: &[f64]| {
+            let (train, test) = (train.to_vec(), test.to_vec());
+            Plot::new().test_loss_to_svg(&Losses { train, test })
+        };
+        assert!(draw(&[5.0, 0.0], &[5.0, 0.0]).is_ok());
+        assert!(draw(&[0.0, 0.0], &[0.0, 0.0]).is_ok());
+        assert_eq!(draw(&[1.0], &[1.0]), Err(Error::NotEnoughData));
+        assert_eq!(draw(&[2.0, 1.0], &[]), Err(Error::NotEnoughData));
+        assert_eq!(
+            draw(&[2.0, 1.0], &[2.0, f64::NAN]),
+            Err(Error::NonFiniteInput)
+        );
+        assert_eq!(
+            draw(&[2.0, 1.0], &[2.0, 1.0, 1.0]),
+            Err(Error::LengthMismatch { x: 2, y: 3 })
+        );
+    }
+
+    #[test]
+    fn the_curve_starts_where_it_enters_the_graph() {
+        let curve = loss_curve(&[100.0, 20.0, 0.0, 5.0], 10.0);
+        assert_eq!(curve, [(1.5, 10.0), (2.0, 0.0), (3.0, 5.0), (3.0, 5.0)]);
+        let curve = loss_curve(&[3.0, 1.0], 10.0);
+        assert_eq!(curve, [(0.0, 3.0), (1.0, 1.0), (1.0, 1.0)]);
+    }
+
+    #[test]
+    fn draws_training_and_new_data_in_two_colors() {
+        let data = Split {
+            train_x: vec![[1.0], [2.0], [3.0]],
+            train_y: vec![1.0, 2.0, 3.0],
+            test_x: vec![[4.0], [5.0]],
+            test_y: vec![4.5, 5.5],
+        };
+        let model = MultiModel {
+            theta0: 0.0,
+            thetas: vec![1.0],
+        };
+        let svg = Plot::new().multi_test_to_svg(&data, &model).unwrap();
+        let count = |color| {
+            svg.lines()
+                .filter(|l| l.contains("<circle") && l.contains(color))
+                .count()
+        };
+        // With the one in the legend.
+        assert_eq!((count("#257DE0"), count("#F47230")), (4, 3));
+        assert!(svg.contains("Training data") && svg.contains("New data"));
+    }
+
+    #[test]
+    fn draws_the_effects_from_large_to_small() {
+        let names = ["Age", "Size", "A name that is much too long for a graph"];
+        let svg = Plot::new().effects_to_svg(&names, &[-3.0, 12.5, 0.0]);
+        let svg = svg.unwrap();
+        let place = |text: &str| svg.find(text).unwrap_or_else(|| panic!("{text}"));
+        assert!(place("12.5") < place("Age") && place("Size") < place("Age"));
+        assert!(place("Age") < place("A name that is much too l…"));
+        assert!(svg.contains("-3") && svg.contains("Effect of each input"));
+
+        let draw = |names: &[&str], effects: &[f64]| Plot::new().effects_to_svg(names, effects);
+        for effects in [[0.0, 0.0], [-1.0, -2.0], [1e-9, 1e12]] {
+            assert!(draw(&["a", "b"], &effects).is_ok(), "{effects:?}");
+        }
+        assert_eq!(draw(&[], &[]), Err(Error::NoInputs));
+        assert_eq!(draw(&["a"], &[f64::NAN]), Err(Error::NonFiniteInput));
+        assert_eq!(
+            draw(&["a", "b"], &[f64::MIN, f64::MAX]),
+            Err(Error::Drawing)
+        );
+        assert_eq!(
+            draw(&["a"], &[1.0, 2.0]),
+            Err(Error::InputCountMismatch {
+                expected: 2,
+                found: 1
+            })
+        );
     }
 
     #[test]
