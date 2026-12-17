@@ -1,11 +1,12 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
+use crate::fitted::{Fitted, Job, Moment, Outcome};
 use crate::folder::Folder;
 use crate::kind::ModelKind;
 use crate::settings::Settings;
-use crate::table::{Column, Table};
-use ml_regression::{Error, Loss, Model, MultiModel, Plot, Trainer};
+use crate::table::Table;
+use ml_regression::{ConfusionMatrix, Error, Loss, Losses, Plot, Split, Trainer};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,15 @@ pub const PLOT_FILE: &str = "plot.svg";
 /// The name of the copy of the pasted data.
 const PASTED_FILE: &str = "pasted data.csv";
 
+/// A test needs some rows for both parts.
+const ROWS_FOR_A_TEST: usize = 5;
+/// With fewer rows in the test, the score depends a lot on luck.
+const ROWS_FOR_A_GOOD_TEST: usize = 10;
+/// More points than this make a graph slow, and cover each other.
+const MOST_POINTS: usize = 3000;
+/// How many straight pieces make the curve of logistic regression.
+const CURVE_PIECES: u32 = 200;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     /// Choose the model.
@@ -31,6 +41,82 @@ pub enum Screen {
     Columns,
     /// Train, predict and see the graph.
     Work,
+    /// The name, the look and what is remembered.
+    Settings,
+}
+
+/// The graphs of a model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    /// The line or the curve, or the estimates if there are several inputs.
+    Model,
+    /// The loss of each step.
+    Loss,
+    /// How much each input counts.
+    Inputs,
+}
+
+impl Tab {
+    pub const ALL: [Self; 3] = [Self::Model, Self::Loss, Self::Inputs];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Model => "Model",
+            Self::Loss => "Loss",
+            Self::Inputs => "Inputs",
+        }
+    }
+}
+
+/// What the test on new data tells about the model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Good,
+    Overfitting,
+    TooSimple,
+}
+
+impl Verdict {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Good => "Good: almost the same on new data.",
+            Self::Overfitting => {
+                "Overfitting: much worse on new data. Try more rows, fewer inputs or \
+                 regularization."
+            }
+            Self::TooSimple => {
+                "Too simple: not good on either. Try other inputs, or another model."
+            }
+        }
+    }
+}
+
+/// Rows with a name for the graphs.
+pub struct Part<'a> {
+    pub name: &'static str,
+    pub x: &'a [Vec<f64>],
+    pub y: &'a [f64],
+}
+
+impl<'a> Part<'a> {
+    /// The rows to draw: all of them, or some from everywhere if there are too many.
+    pub fn drawn(&self) -> impl Iterator<Item = (&'a Vec<f64>, f64)> + use<'a> {
+        let gap = self.y.len().div_ceil(MOST_POINTS).max(1);
+        self.x.iter().zip(self.y.iter().copied()).step_by(gap)
+    }
+}
+
+/// Everything about the trained model that takes time to calculate.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Summary {
+    /// For the training data, and for new data if there was a test.
+    pub scores: Vec<Option<f64>>,
+    pub losses: Vec<Option<f64>>,
+    pub verdict: Option<Verdict>,
+    /// The right and wrong answers of a logistic regression.
+    pub answers: Option<ConfusionMatrix>,
+    /// How much each input counts, the most important one first.
+    pub effects: Vec<(String, f64)>,
 }
 
 /// The text in the bar at the bottom of the window.
@@ -42,6 +128,8 @@ pub struct Message {
 
 pub struct State {
     pub screen: Screen,
+    /// The screen to go back to after the settings.
+    pub back: Screen,
     /// What is remembered for the next time.
     pub settings: Settings,
     /// Where pasted data is kept, next to the settings.
@@ -60,7 +148,15 @@ pub struct State {
     /// With several inputs: whether each column of the table is an input.
     pub selected: Vec<bool>,
     pub y_index: usize,
+    /// For logistic regression: the column with the answers, as a position in the
+    /// answers of the table, and which of its two words means yes.
+    pub answer_index: usize,
+    pub yes_index: usize,
 
+    /// Whether the data in use is for yes and no.
+    pub logistic: bool,
+    /// The words for no and yes, in this order.
+    pub words: [String; 2],
     /// The names of the inputs.
     pub x_columns: Vec<String>,
     pub y_column: String,
@@ -71,14 +167,29 @@ pub struct State {
     pub data_version: u64,
 
     pub learning_rate: f64,
+    /// Logistic regression can calculate the best learning rate itself.
+    pub automatic_rate: bool,
     pub iterations: usize,
+    pub regularization: f64,
+    /// Whether some rows are kept to test the model on new data.
+    pub test: bool,
     /// `None` as long as the model is not trained.
-    /// A model with one input is a straight line.
-    pub model: Option<MultiModel>,
+    pub model: Option<Fitted>,
+    /// Changes with the model, so the graph can start its animation.
+    pub model_version: u64,
+    /// The loss of each step. A loaded model has none.
+    pub losses: Option<Losses>,
+    /// The two parts of the data, if the model was tested on new data.
+    pub split: Option<Split<Vec<f64>>>,
+    /// The model during the training, for the animation.
+    moments: Vec<Moment>,
+    /// The last summary, with the version of its model and its loss.
+    summary: Option<(u64, Loss, Summary)>,
+    pub tab: Tab,
     /// How the errors of the model are measured.
     pub loss: Loss,
     /// Receives the result of the training that runs in the background.
-    training: Option<Receiver<Result<MultiModel, Error>>>,
+    training: Option<Receiver<Result<Outcome, Error>>>,
     /// The texts of the prediction fields, one for each input.
     pub inputs: Vec<String>,
     pub message: Message,
@@ -102,6 +213,7 @@ impl State {
     fn empty() -> Self {
         Self {
             screen: Screen::Home,
+            back: Screen::Home,
             settings: Settings::default(),
             pasted_file: None,
             folder: Folder::default(),
@@ -112,14 +224,27 @@ impl State {
             kind: ModelKind::default(),
             selected: Vec::new(),
             y_index: 1,
+            answer_index: 0,
+            yes_index: 1,
+            logistic: false,
+            words: [String::new(), String::new()],
             x_columns: Vec::new(),
             y_column: String::new(),
             x: Vec::new(),
             y: Vec::new(),
             data_version: 0,
             learning_rate: 0.1,
+            automatic_rate: true,
             iterations: 10_000,
+            regularization: 0.0,
+            test: false,
             model: None,
+            model_version: 0,
+            losses: None,
+            split: None,
+            moments: Vec::new(),
+            summary: None,
+            tab: Tab::Model,
             loss: Loss::default(),
             training: None,
             inputs: Vec::new(),
@@ -169,6 +294,14 @@ impl State {
         }
     }
 
+    /// Starts or stops to remember files.
+    pub fn remember_files(&mut self, remember: bool) {
+        if self.settings.remember_files && !remember {
+            self.forget_files();
+        }
+        self.settings.remember_files = remember;
+    }
+
     /// Empties the list of files, and deletes the copy of the pasted data. The
     /// files of the user stay.
     pub fn forget_files(&mut self) {
@@ -194,11 +327,34 @@ impl State {
         let last = self.table.columns.len() - 1;
         (self.x_index, self.y_index) = (0, last);
         self.selected = vec![true; last + 1];
+        self.choose_answers(self.table.answers.len().saturating_sub(1));
         (self.x, self.y) = (Vec::new(), Vec::new());
-        self.model = None;
-        self.training = None;
+        self.forget_model();
         self.show_columns();
         true
+    }
+
+    /// Uses this column for yes and no, and guesses which word means yes.
+    pub fn choose_answers(&mut self, index: usize) {
+        self.answer_index = index;
+        let answers = self.table.answers.get(index);
+        self.yes_index = answers.map_or(1, |answers| answers.likely_yes());
+    }
+
+    pub fn show_settings(&mut self) {
+        self.back = self.screen;
+        self.screen = Screen::Settings;
+        self.info("Your settings are saved on this computer only".to_string());
+    }
+
+    /// Goes back to where the settings were opened.
+    pub fn close_settings(&mut self) {
+        match self.back {
+            Screen::Start => self.show_start(),
+            Screen::Columns => self.show_columns(),
+            Screen::Work => self.show_work(),
+            Screen::Home | Screen::Settings => self.show_home(),
+        }
     }
 
     pub fn show_home(&mut self) {
@@ -220,35 +376,62 @@ impl State {
     pub fn show_columns(&mut self) {
         self.screen = Screen::Columns;
         let mut text = format!("Read {} rows from {}", self.table.len(), self.source);
-        if !self.table.hidden.is_empty() {
+        // Logistic regression can use columns with two words.
+        let is_answer = |hidden: &String| {
+            let mut answers = self.table.answers.iter().filter(|a| a.column.is_none());
+            self.kind == ModelKind::Logistic
+                && answers.any(|a| hidden.starts_with(&format!("{} (", a.name)))
+        };
+        let hidden = self.table.hidden.iter().filter(|h| !is_answer(h));
+        let hidden: Vec<&str> = hidden.map(String::as_str).collect();
+        if !hidden.is_empty() {
             text += ". Hidden, because they are not only numbers: ";
-            text += &self.table.hidden.join(", ");
+            text += &hidden.join(", ");
         }
         self.info(text);
     }
 
+    /// The position of the column to predict, if it is one of the columns of numbers.
+    pub fn y_position(&self) -> Option<usize> {
+        match self.kind {
+            ModelKind::Logistic => self.table.answers.get(self.answer_index)?.column,
+            _ => Some(self.y_index),
+        }
+    }
+
     /// The positions of the inputs in the table.
     fn chosen_inputs(&self) -> Vec<usize> {
-        if !self.kind.has_several_inputs() {
+        if !self.kind.can_have_several_inputs() {
             return vec![self.x_index];
         }
+        let y = self.y_position();
         let columns = 0..self.table.columns.len();
         columns
-            .filter(|&i| self.selected[i] && i != self.y_index)
+            .filter(|&i| self.selected[i] && Some(i) != y)
             .collect()
     }
 
     /// Why the chosen columns cannot be used, if there is a problem.
     pub fn columns_problem(&self) -> Option<&'static str> {
-        let several = self.kind.has_several_inputs();
-        if several && self.table.columns.len() < 3 {
-            Some("Your data has only 2 columns of numbers. Choose Linear regression.")
-        } else if several && self.chosen_inputs().len() < 2 {
-            Some("Choose at least 2 inputs")
-        } else if !several && self.x_index == self.y_index {
-            Some("X and Y must be different columns")
-        } else {
-            None
+        let columns = self.table.columns.len();
+        let inputs = self.chosen_inputs().len();
+        match self.kind {
+            ModelKind::Logistic if self.table.answers.is_empty() => {
+                Some("No column has exactly 2 different answers, such as yes and no")
+            }
+            ModelKind::Logistic if inputs == 0 => Some("Choose at least 1 input"),
+            ModelKind::Logistic => None,
+            _ if columns < 2 => {
+                Some("Your data has only 1 column of numbers. Choose Logistic regression.")
+            }
+            ModelKind::Linear if self.x_index == self.y_index => {
+                Some("X and Y must be different columns")
+            }
+            ModelKind::MultipleLinear if columns < 3 => {
+                Some("Your data has only 2 columns of numbers. Choose Linear regression.")
+            }
+            ModelKind::MultipleLinear if inputs < 2 => Some("Choose at least 2 inputs"),
+            _ => None,
         }
     }
 
@@ -266,36 +449,78 @@ impl State {
         let x: Vec<Vec<f64>> = (0..self.table.len())
             .map(|row| chosen.iter().map(|&i| columns[i].values[row]).collect())
             .collect();
-        let y = &columns[self.y_index];
+        let logistic = self.kind == ModelKind::Logistic;
+        let (y, y_name) = if logistic {
+            let answers = &self.table.answers[self.answer_index];
+            let is_yes = |&second: &bool| f64::from(usize::from(second) == self.yes_index);
+            let words = [1 - self.yes_index, self.yes_index].map(|i| answers.words[i].clone());
+            // Nobody wants to read that the answer is 1.
+            self.words = match words.each_ref().map(String::as_str) {
+                ["0", "1"] => ["no", "yes"].map(str::to_string),
+                _ => words,
+            };
+            (answers.second.iter().map(is_yes).collect(), &answers.name)
+        } else {
+            let column = &columns[self.y_index];
+            (column.values.clone(), &column.name)
+        };
 
-        let name = |column: &Column, default: &str| match column.name.trim() {
+        let name = |name: &str, default: &str| match name.trim() {
             "" => default.to_string(),
             name => name.to_string(),
         };
-        self.x_columns = chosen.iter().map(|&i| name(&columns[i], "X")).collect();
-        self.y_column = name(y, "Y");
-        if x != self.x || y.values != self.y {
+        self.y_column = name(y_name, "Y");
+        self.x_columns = chosen
+            .iter()
+            .map(|&i| name(&columns[i].name, "X"))
+            .collect();
+        if x != self.x || y != self.y || logistic != self.logistic {
             self.inputs = vec![String::new(); chosen.len()];
             self.x = x;
-            self.y = y.values.clone();
+            self.y = y;
+            self.logistic = logistic;
             self.data_version += 1;
-            self.model = None;
-            self.training = None;
+            self.tab = Tab::Model;
+            self.forget_model();
         }
         self.show_work();
+    }
+
+    fn forget_model(&mut self) {
+        self.model = None;
+        self.losses = None;
+        self.split = None;
+        self.moments = Vec::new();
+        self.training = None;
+        self.model_version += 1;
+    }
+
+    /// Whether there are enough rows to keep some for a test.
+    pub fn can_test(&self) -> bool {
+        self.x.len() >= ROWS_FOR_A_TEST
     }
 
     /// Starts the training in the background, so the window does not freeze.
     /// [`State::update`] receives the result.
     pub fn train(&mut self) {
-        let trainer = Trainer::new()
-            .learning_rate(self.learning_rate)
-            .iterations(self.iterations);
-        let (x, y) = (self.x.clone(), self.y.clone());
+        let mut trainer = Trainer::new()
+            .iterations(self.iterations)
+            .regularization(self.regularization);
+        if !(self.logistic && self.automatic_rate) {
+            trainer = trainer.learning_rate(self.learning_rate);
+        }
+        let job = Job {
+            trainer,
+            logistic: self.logistic,
+            x: self.x.clone(),
+            y: self.y.clone(),
+            test: self.test && self.can_test(),
+            animate: self.settings.animations,
+        };
         let (sender, receiver) = mpsc::channel();
         thread::spawn(move || {
             // Sending fails if the result is not needed anymore.
-            let _ = sender.send(trainer.fit_multi(&x, &y));
+            let _ = sender.send(job.run());
         });
         self.training = Some(receiver);
         self.info("Training...".to_string());
@@ -321,9 +546,21 @@ impl State {
         };
         self.training = None;
         match result {
-            Ok(model) => {
-                self.model = Some(model);
-                self.info(format!("Trained on {} rows", self.x.len()));
+            Ok(outcome) => {
+                self.forget_model();
+                let text = match &outcome.split {
+                    Some(split) => format!(
+                        "Trained on {} rows, and tested on {} other rows",
+                        split.train_x.len(),
+                        split.test_x.len()
+                    ),
+                    None => format!("Trained on {} rows", self.x.len()),
+                };
+                self.model = Some(outcome.model);
+                self.losses = Some(outcome.losses);
+                self.split = outcome.split;
+                self.moments = outcome.moments;
+                self.info(text);
             }
             Err(e) => self.error(format!("Cannot train: {e}")),
         }
@@ -331,31 +568,133 @@ impl State {
 
     /// Goes back to an untrained model.
     pub fn reset(&mut self) {
-        self.model = None;
-        self.training = None;
+        self.forget_model();
+        self.tab = Tab::Model;
         self.info("The model is not trained".to_string());
     }
 
-    /// The R² score, if the model is trained and the score can be computed.
-    pub fn r_squared(&self) -> Option<f64> {
-        self.model.as_ref()?.r_squared(&self.x, &self.y).ok()
-    }
-
-    /// The chosen loss, if the model is trained.
-    pub fn loss(&self) -> Option<f64> {
-        self.model.as_ref()?.loss(self.loss, &self.x, &self.y).ok()
-    }
-
-    /// The trained model as a straight line, if it has one input.
-    fn single_model(&self) -> Option<Model> {
-        let model = self.model.as_ref()?;
-        match model.thetas[..] {
-            [theta1] => Some(Model {
-                theta0: model.theta0,
-                theta1,
-            }),
-            _ => None,
+    /// The training data, and the new data if there was a test.
+    pub fn parts(&self) -> Vec<Part<'_>> {
+        match &self.split {
+            Some(split) => vec![
+                Part {
+                    name: "Training data",
+                    x: &split.train_x,
+                    y: &split.train_y,
+                },
+                Part {
+                    name: "New data",
+                    x: &split.test_x,
+                    y: &split.test_y,
+                },
+            ],
+            None => vec![Part {
+                name: "Data",
+                x: &self.x,
+                y: &self.y,
+            }],
         }
+    }
+
+    /// The R² score or the share of correct answers, for each part of the data.
+    pub fn scores(&self) -> Vec<Option<f64>> {
+        let model = self.model.as_ref();
+        let score = |part: Part| model?.score(part.x, part.y);
+        self.parts().into_iter().map(score).collect()
+    }
+
+    /// The chosen loss or the log loss, for each part of the data.
+    pub fn part_losses(&self) -> Vec<Option<f64>> {
+        let model = self.model.as_ref();
+        let loss = |part: Part| model?.loss(self.loss, part.x, part.y);
+        self.parts().into_iter().map(loss).collect()
+    }
+
+    /// The results to show. They are only calculated again for another model or another
+    /// loss, because this takes time with many rows.
+    pub fn summary(&mut self) -> Summary {
+        if let Some((version, loss, summary)) = &self.summary
+            && (*version, *loss) == (self.model_version, self.loss)
+        {
+            return summary.clone();
+        }
+        let effects = self.effects().unwrap_or_default();
+        let summary = Summary {
+            scores: self.scores(),
+            losses: self.part_losses(),
+            verdict: self.verdict(),
+            answers: self.model.as_ref().and_then(|model| self.answers(model)),
+            effects: effects
+                .into_iter()
+                .map(|(n, e)| (n.to_string(), e))
+                .collect(),
+        };
+        self.summary = Some((self.model_version, self.loss, summary.clone()));
+        summary
+    }
+
+    /// How many rows are drawn on the graph, and how many there are, if not all of them
+    /// are drawn.
+    pub fn drawn_rows(&self) -> Option<(usize, usize)> {
+        let parts = self.parts();
+        let drawn = parts.iter().map(|part| part.drawn().count()).sum();
+        let all = parts.iter().map(|part| part.y.len()).sum();
+        (drawn < all).then_some((drawn, all))
+    }
+
+    /// What the test tells, if there was one.
+    pub fn verdict(&self) -> Option<Verdict> {
+        let split = self.split.as_ref()?;
+        let [Some(train), Some(test)] = self.scores()[..] else {
+            return None;
+        };
+        // Always giving the most common answer is not better than a guess.
+        let guess = if self.logistic {
+            let yes = split.train_y.iter().sum::<f64>() / split.train_y.len() as f64;
+            yes.max(1.0 - yes)
+        } else {
+            0.0
+        };
+        Some(if train < guess + 0.3 * (1.0 - guess) {
+            Verdict::TooSimple
+        } else if train - test > 0.1 {
+            Verdict::Overfitting
+        } else {
+            Verdict::Good
+        })
+    }
+
+    /// A warning if the test is too small to trust it.
+    pub fn small_test(&self) -> Option<String> {
+        let rows = self.split.as_ref()?.test_x.len();
+        (rows < ROWS_FOR_A_GOOD_TEST)
+            .then(|| format!("Only {rows} rows in the test, so this can be luck."))
+    }
+
+    /// The right and wrong answers, on new data if there was a test.
+    pub fn answers(&self, model: &Fitted) -> Option<ConfusionMatrix> {
+        let part = self.parts().pop()?;
+        model.answers(part.x, part.y)
+    }
+
+    /// The model at a moment of its training, from 0 (before) to 1 (the end), and the
+    /// step. A loaded model has no steps.
+    pub fn model_at(&self, time: f32) -> Option<(Option<usize>, Fitted)> {
+        let model = self.model.as_ref()?;
+        let last = self.moments.last().map(|moment| moment.step);
+        if time >= 1.0 {
+            return Some((last, model.clone()));
+        }
+        if self.moments.len() < 2 {
+            let start = Fitted::untrained(model.logistic, model.thetas.len());
+            return Some((None, start.towards(model, f64::from(time))));
+        }
+        // The first steps change the most, so they get more time.
+        let part = f64::from(time.max(0.0)).powf(1.7);
+        let place = part * (self.moments.len() - 1) as f64;
+        let index = place as usize;
+        let (a, b) = (&self.moments[index], &self.moments[index + 1]);
+        Some((Some(a.step), a.model.towards(&b.model, place.fract())))
     }
 
     /// The first input of each row.
@@ -363,24 +702,28 @@ impl State {
         self.x.iter().map(|row| row[0]).collect()
     }
 
-    /// Both ends of the regression line, if the model is trained and has one
-    /// input.
-    pub fn line(&self) -> Option<[[f64; 2]; 2]> {
-        let model = self.single_model()?;
+    /// The line or the curve of a model, if it has one input.
+    pub fn curve(&self, model: &Fitted) -> Option<Vec<[f64; 2]>> {
+        if model.thetas.len() != 1 {
+            return None;
+        }
         let (min, max) = limits(&self.first_input())?;
-        Some([min, max].map(|x| [x, model.estimate(x)]))
+        let pieces = if model.logistic { CURVE_PIECES } else { 1 };
+        let x = (0..=pieces).map(|i| min + (max - min) * f64::from(i) / f64::from(pieces));
+        let rows: Vec<Vec<f64>> = x.map(|x| vec![x]).collect();
+        let points = rows.iter().zip(model.values(rows.iter())?);
+        Some(points.map(|(row, y)| [row[0], y]).collect())
     }
 
     pub fn has_several_inputs(&self) -> bool {
         self.x_columns.len() > 1
     }
 
-    /// The point `[real y, estimated y]` of each row, if the model is trained.
-    pub fn comparison(&self) -> Option<Vec<[f64; 2]>> {
-        let model = self.model.as_ref()?;
-        let rows = self.x.iter().zip(&self.y);
-        rows.map(|(x, &y)| Some([y, model.estimate(x).ok()?]))
-            .collect()
+    /// The point `[real y, estimated y]` of each row to draw.
+    pub fn comparison(part: &Part, model: &Fitted) -> Option<Vec<[f64; 2]>> {
+        let estimates = model.values(part.drawn().map(|(x, _)| x))?;
+        let real = part.drawn().map(|(_, y)| y);
+        Some(real.zip(estimates).map(|(y, e)| [y, e]).collect())
     }
 
     /// Both ends of the line where the estimate is equal to the real value.
@@ -389,8 +732,28 @@ impl State {
         Some([[min, min], [max, max]])
     }
 
+    /// How much each input counts, the most important one first.
+    pub fn effects(&self) -> Option<Vec<(&str, f64)>> {
+        let part = &self.parts()[0];
+        let effects = self.model.as_ref()?.effects(part.x)?;
+        let names = self.x_columns.iter().map(String::as_str);
+        let mut effects: Vec<_> = names.zip(effects).collect();
+        effects.sort_by(|(_, a), (_, b)| b.abs().total_cmp(&a.abs()));
+        Some(effects)
+    }
+
+    /// Whether there is something to see on a graph.
+    pub fn has_graph(&self, tab: Tab) -> bool {
+        match tab {
+            Tab::Model => !self.has_several_inputs() || self.model.is_some(),
+            Tab::Loss => self.losses.as_ref().is_some_and(|l| l.train.len() > 1),
+            Tab::Inputs => self.has_several_inputs() && self.model.is_some(),
+        }
+    }
+
     /// The estimate for the numbers in the prediction fields, or `None` if one
-    /// of them is not a number. Before training, the estimate is 0.
+    /// of them is not a number. Before training, the estimate is 0. For logistic
+    /// regression, it is the probability of yes.
     pub fn prediction(&self) -> Option<f64> {
         if self.inputs.is_empty() {
             return None;
@@ -400,17 +763,18 @@ impl State {
             .iter()
             .map(|text| number(text))
             .collect::<Option<_>>()?;
-        let y = match &self.model {
-            Some(model) => model.estimate(&x).ok()?,
-            None => 0.0,
-        };
-        y.is_finite().then_some(y)
+        match &self.model {
+            Some(model) => model.values([x].iter())?.pop(),
+            None => Some(0.0),
+        }
     }
 
     /// The prediction as a point on the graph, if the model is trained and has
     /// one input.
     pub fn predicted_point(&self) -> Option<[f64; 2]> {
-        self.single_model()?;
+        if self.model.is_none() || self.inputs.len() != 1 {
+            return None;
+        }
         Some([number(&self.inputs[0])?, self.prediction()?])
     }
 
@@ -425,7 +789,7 @@ impl State {
     }
 
     pub fn load_model(&mut self, path: &Path) {
-        match MultiModel::load(path) {
+        match Fitted::load(path, self.logistic) {
             Ok(model) if model.thetas.len() != self.x_columns.len() => self.error(format!(
                 "Cannot use {}: the number of inputs is {}, but you chose {}",
                 path.display(),
@@ -433,43 +797,87 @@ impl State {
                 self.x_columns.len()
             )),
             Ok(model) => {
+                self.forget_model();
+                self.tab = Tab::Model;
                 self.model = Some(model);
-                self.training = None;
                 self.info(format!("Model loaded from {}", path.display()));
             }
             Err(e) => self.error(format!("Cannot load {}: {e}", path.display())),
         }
     }
 
-    /// Saves the graph as an image. With one input, it has the line if the model
-    /// is trained. With several inputs, it compares the estimates with the data.
+    /// Saves the graph of the current tab as an image.
     pub fn export_plot(&mut self, path: &Path) {
-        let y_column = &self.y_column;
-        let svg = if self.has_several_inputs() {
-            let Some(points) = self.comparison() else {
-                return self.error("Train the model before exporting the graph".to_string());
-            };
-            let (real, estimated): (Vec<_>, Vec<_>) = points.iter().map(|&[x, y]| (x, y)).unzip();
-            Plot::new()
-                .title(format!("Estimated and real {y_column}"))
-                .x_label(format!("Real {y_column}"))
-                .y_label(format!("Estimated {y_column}"))
-                .to_svg(&real, &estimated, None)
-        } else {
-            let x_column = self.x_columns.join(", ");
-            Plot::new()
-                .title(format!("{y_column} by {x_column}"))
-                .x_label(x_column)
-                .y_label(y_column)
-                .to_svg(&self.first_input(), &self.y, self.single_model().as_ref())
+        let result = match self.svg() {
+            None => Err("there is no graph yet".to_string()),
+            Some(Err(e)) => Err(e.to_string()),
+            Some(Ok(svg)) => fs::write(path, svg).map_err(|e| e.to_string()),
         };
-        let result = svg
-            .map_err(|e| e.to_string())
-            .and_then(|svg| fs::write(path, svg).map_err(|e| e.to_string()));
         match result {
             Ok(()) => self.info(format!("Graph exported to {}", path.display())),
             Err(e) => self.error(format!("Cannot export {}: {e}", path.display())),
         }
+    }
+
+    /// The graph of the current tab as an SVG image.
+    fn svg(&self) -> Option<Result<String, Error>> {
+        if !self.has_graph(self.tab) {
+            return None;
+        }
+        let y = &self.y_column;
+        let x = self.x_columns.join(", ");
+        let model = self.model.as_ref();
+        Some(match self.tab {
+            Tab::Loss => {
+                let losses = self.losses.as_ref()?;
+                let name = match self.logistic {
+                    true => "Log loss",
+                    false => "Mean squared error",
+                };
+                let plot = Plot::new().title("Loss during training").y_label(name);
+                match losses.test.is_empty() {
+                    true => plot.loss_to_svg(&losses.train),
+                    false => plot.test_loss_to_svg(losses),
+                }
+            }
+            Tab::Inputs => {
+                let (names, effects): (Vec<_>, Vec<_>) = self.effects()?.into_iter().unzip();
+                Plot::new()
+                    .title(format!("What counts for {y}"))
+                    .effects_to_svg(&names, &effects)
+            }
+            Tab::Model if self.logistic && self.has_several_inputs() => {
+                let part = self.parts().pop()?;
+                let matrix = self.answers(model?)?;
+                Ok(answers_svg(&matrix, &self.words, part.name))
+            }
+            Tab::Model if self.logistic => Plot::new()
+                .title(format!("{y} by {x}"))
+                .x_label(x)
+                .y_label(format!("Probability of {}", self.words[1]))
+                .logistic_to_svg(&self.x, &self.y, model.map(Fitted::logistic).as_ref()),
+            Tab::Model if self.has_several_inputs() => {
+                let plot = Plot::new()
+                    .title(format!("Estimated and real {y}"))
+                    .x_label(format!("Real {y}"))
+                    .y_label(format!("Estimated {y}"));
+                match &self.split {
+                    Some(split) => plot.multi_test_to_svg(split, &model?.linear()),
+                    None => plot.multi_to_svg(&self.x, &self.y, &model?.linear()),
+                }
+            }
+            Tab::Model => {
+                let line = model.map(|model| ml_regression::Model {
+                    theta0: model.theta0,
+                    theta1: model.thetas[0],
+                });
+                Plot::new()
+                    .title(format!("{y} by {x}"))
+                    .x_label(x)
+                    .y_label(y)
+                    .to_svg(&self.first_input(), &self.y, line.as_ref())
+            }
+        })
     }
 
     pub fn info(&mut self, text: String) {
@@ -485,6 +893,60 @@ impl State {
             is_error: true,
         };
     }
+}
+
+/// A picture of the right and wrong answers: what is real on the left, and what the
+/// model says above.
+fn answers_svg(matrix: &ConfusionMatrix, [no, yes]: &[String; 2], part: &str) -> String {
+    let safe = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let (no, yes) = (safe(no), safe(yes));
+    let text = |x: i32, y: i32, size: i32, color: &str, text: &str| {
+        format!(
+            "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" fill=\"{color}\" \
+             text-anchor=\"middle\" font-family=\"sans-serif\">{text}</text>\n"
+        )
+    };
+    let mut svg = String::from(
+        "<svg width=\"640\" height=\"460\" viewBox=\"0 0 640 460\" \
+         xmlns=\"http://www.w3.org/2000/svg\">\n\
+         <rect width=\"640\" height=\"460\" fill=\"#FFFFFF\"/>\n",
+    );
+    svg += &text(
+        320,
+        40,
+        24,
+        "#191919",
+        &format!("Right and wrong answers: {part}"),
+    );
+    let cells = [
+        (0, 0, matrix.true_yes, "right", "#257DE0"),
+        (1, 0, matrix.false_no, "wrong", "#C4511A"),
+        (0, 1, matrix.false_yes, "wrong", "#C4511A"),
+        (1, 1, matrix.true_no, "right", "#257DE0"),
+    ];
+    for (column, row, count, meaning, color) in cells {
+        let (x, y) = (170 + column * 220, 110 + row * 160);
+        svg += &format!(
+            "<rect x=\"{x}\" y=\"{y}\" width=\"210\" height=\"150\" rx=\"10\" fill=\"{color}\"/>\n"
+        );
+        svg += &text(x + 105, y + 80, 40, "#FFFFFF", &count.to_string());
+        svg += &text(x + 105, y + 110, 14, "#FFFFFF", meaning);
+    }
+    for (i, word) in (0..).zip([&yes, &no]) {
+        svg += &text(
+            275 + i * 220,
+            98,
+            14,
+            "#666666",
+            &format!("Model says {word}"),
+        );
+        svg += &text(88, 190 + i * 160, 14, "#666666", &format!("Really {word}"));
+    }
+    svg + "</svg>\n"
 }
 
 /// The number in a text field.
@@ -534,6 +996,23 @@ mod tests {
         assert!(!state.message.is_error, "{}", state.message.text);
         state.use_columns();
         state
+    }
+
+    /// A model for numbers.
+    fn model(theta0: f64, thetas: &[f64]) -> Option<Fitted> {
+        Some(Fitted {
+            logistic: false,
+            theta0,
+            thetas: thetas.to_vec(),
+        })
+    }
+
+    fn line(state: &State) -> Option<Vec<[f64; 2]>> {
+        state.curve(state.model.as_ref()?)
+    }
+
+    fn comparison(state: &State) -> Option<Vec<[f64; 2]>> {
+        State::comparison(&state.parts()[0], state.model.as_ref()?)
     }
 
     fn train(state: &mut State) {
@@ -671,21 +1150,18 @@ mod tests {
     #[test]
     fn measures_precision_only_after_training() {
         let mut state = with_data(LINE);
-        assert_eq!((state.r_squared(), state.loss()), (None, None));
+        assert_eq!((state.scores()[0], state.part_losses()[0]), (None, None));
         train(&mut state);
-        assert!(state.r_squared().unwrap() > 0.999_999);
-        assert!(state.loss().unwrap() < 1e-6);
+        assert!(state.scores()[0].unwrap() > 0.999_999);
+        assert!(state.part_losses()[0].unwrap() < 1e-6);
     }
 
     #[test]
     fn the_line_goes_from_the_lowest_to_the_highest_x() {
         let mut state = with_data("x,y\n4,0\n1,0\n2,0\n");
-        assert_eq!(state.line(), None);
-        state.model = Some(MultiModel {
-            theta0: 1.0,
-            thetas: vec![2.0],
-        });
-        assert_eq!(state.line(), Some([[1.0, 3.0], [4.0, 9.0]]));
+        assert_eq!(line(&state), None);
+        state.model = model(1.0, &[2.0]);
+        assert_eq!(line(&state), Some(vec![[1.0, 3.0], [4.0, 9.0]]));
     }
 
     #[test]
@@ -694,10 +1170,7 @@ mod tests {
         state.inputs[0] = " 10 ".to_string();
         assert_eq!(state.prediction(), Some(0.0));
         assert_eq!(state.predicted_point(), None);
-        state.model = Some(MultiModel {
-            theta0: 1.0,
-            thetas: vec![2.0],
-        });
+        state.model = model(1.0, &[2.0]);
         assert_eq!(state.prediction(), Some(21.0));
         assert_eq!(state.predicted_point(), Some([10.0, 21.0]));
         for input in ["", "abc", "NaN", "inf"] {
@@ -721,22 +1194,19 @@ mod tests {
         state.save_model(&file.0);
         assert!(state.message.is_error);
 
-        let model = MultiModel {
-            theta0: 1.5,
-            thetas: vec![-0.1],
-        };
-        state.model = Some(model.clone());
+        let expected = model(1.5, &[-0.1]);
+        state.model = expected.clone();
         state.save_model(&file.0);
         state.reset();
         state.load_model(&file.0);
-        assert_eq!(state.model, Some(model.clone()));
+        assert_eq!(state.model, expected.clone());
 
         // A model with another number of inputs cannot be used.
         fs::write(&file.0, "1,2,3").unwrap();
         for path in [Path::new("does-not-exist.csv"), &file.0] {
             state.load_model(path);
             assert!(state.message.is_error);
-            assert_eq!(state.model, Some(model.clone()));
+            assert_eq!(state.model, expected.clone());
         }
     }
 
@@ -763,18 +1233,15 @@ mod tests {
         state.y_column = "price".to_string();
         state.x = vec![vec![1.0, 1.0], vec![2.0, 3.0]];
         state.y = vec![10.0, 20.0];
-        assert_eq!(state.comparison(), None);
+        assert_eq!(comparison(&state), None);
         state.export_plot(&image.0);
         assert!(state.message.is_error);
 
-        state.model = Some(MultiModel {
-            theta0: 1.0,
-            thetas: vec![2.0, 4.0],
-        });
-        assert_eq!(state.comparison(), Some(vec![[10.0, 7.0], [20.0, 17.0]]));
+        state.model = model(1.0, &[2.0, 4.0]);
+        assert_eq!(comparison(&state), Some(vec![[10.0, 7.0], [20.0, 17.0]]));
         assert_eq!(state.perfect_line(), Some([[10.0, 10.0], [20.0, 20.0]]));
         // These only make sense with one input.
-        assert_eq!((state.line(), state.predicted_point()), (None, None));
+        assert_eq!((line(&state), state.predicted_point()), (None, None));
         state.export_plot(&image.0);
         let svg = fs::read_to_string(&image.0).unwrap();
         assert!(svg.contains("Estimated price") && svg.contains("Real price"));
@@ -791,7 +1258,7 @@ mod tests {
         assert_eq!(state.x_columns, ["km", "age"]);
         assert_eq!(state.x[1], [20.0, 5.0]);
         train(&mut state);
-        assert!(state.r_squared().unwrap() > 0.999_999);
+        assert!(state.scores()[0].unwrap() > 0.999_999);
 
         state.inputs[0] = "30".to_string();
         assert_eq!(state.prediction(), None);
@@ -823,14 +1290,11 @@ mod tests {
     fn calculates_the_chosen_loss() {
         let mut state = with_data("x,y\n1,3\n2,4\n3,9\n");
         // Estimates are 3, 5 and 7; errors are 0, 1 and -2.
-        state.model = Some(MultiModel {
-            theta0: 1.0,
-            thetas: vec![2.0],
-        });
-        assert_eq!(state.loss(), Some((5.0_f64 / 3.0).sqrt()));
+        state.model = model(1.0, &[2.0]);
+        assert_eq!(state.part_losses()[0], Some((5.0_f64 / 3.0).sqrt()));
         for (loss, expected) in [(Loss::L1, 3.0), (Loss::Mae, 1.0), (Loss::L2, 5.0)] {
             state.loss = loss;
-            assert_eq!(state.loss(), Some(expected), "{loss}");
+            assert_eq!(state.part_losses()[0], Some(expected), "{loss}");
         }
         // The choice stays with a new training.
         train(&mut state);
@@ -875,5 +1339,217 @@ mod tests {
         state.kind = ModelKind::MultipleLinear;
         state.use_columns();
         assert_eq!(state.settings.kind, ModelKind::MultipleLinear);
+    }
+
+    const SHOP: &str = "visits,minutes,bought\n1,3,no\n2,12,no\n3,4,no\n3,15,Yes\n6,8,yes\n\
+                        7,5,no\n8,10,yes\n9,2,yes\n";
+
+    fn shop(inputs: usize) -> State {
+        let mut state = State::empty();
+        state.kind = ModelKind::Logistic;
+        state.pasted = SHOP.to_string();
+        state.use_pasted();
+        state.selected[1] = inputs > 1;
+        state.use_columns();
+        state
+    }
+
+    #[test]
+    fn answers_yes_or_no_from_text() {
+        let mut state = shop(2);
+        assert!(state.logistic && state.words == ["no", "Yes"]);
+        assert_eq!(state.y, [0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]);
+        assert_eq!(state.x_columns, ["visits", "minutes"]);
+        train(&mut state);
+        state.inputs = vec!["9".to_string(), "12".to_string()];
+        let before = state.prediction().unwrap();
+        assert!(before > 0.9);
+
+        // The other word means yes: the probability turns around.
+        state.show_columns();
+        state.yes_index = 0;
+        state.use_columns();
+        assert!(state.model.is_none() && state.words == ["Yes", "no"]);
+        train(&mut state);
+        state.inputs = vec!["9".to_string(), "12".to_string()];
+        assert!((state.prediction().unwrap() + before - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_answer_is_not_an_input() {
+        let mut state = State::empty();
+        state.kind = ModelKind::Logistic;
+        state.pasted = "age,smoker,sick\n20,0,0\n30,1,1\n40,0,1\n50,1,0\n".to_string();
+        state.use_pasted();
+        state.use_columns();
+        assert_eq!(state.x_columns, ["age", "smoker"]);
+        assert_eq!(state.y_column, "sick");
+        assert_eq!(state.words, ["no", "yes"]);
+        // The same numbers for another model: the old one is forgotten.
+        train(&mut state);
+        state.kind = ModelKind::MultipleLinear;
+        state.use_columns();
+        assert!(state.model.is_none() && !state.logistic);
+    }
+
+    #[test]
+    fn explains_what_logistic_regression_needs() {
+        let mut state = State::empty();
+        state.pasted = "a,b\n1,5\n2,6\n3,7\n".to_string();
+        state.use_pasted();
+        state.kind = ModelKind::Logistic;
+        assert!(state.columns_problem().unwrap().contains("2 different"));
+        state.pasted = "a,b\n1,yes\n2,no\n3,no\n".to_string();
+        state.use_pasted();
+        assert_eq!(state.columns_problem(), None);
+        state.selected[0] = false;
+        assert!(state.columns_problem().unwrap().contains("at least 1"));
+        for kind in [ModelKind::Linear, ModelKind::MultipleLinear] {
+            state.kind = kind;
+            assert!(state.columns_problem().unwrap().contains("only 1 column"));
+        }
+    }
+
+    /// Rows with many inputs that are only noise, except the first one.
+    fn noisy(rows: u32, inputs: u32) -> State {
+        let noise = |i: u32| (f64::from(i) * 12.9898).sin() * 43758.5453 % 1.0;
+        let mut state = State::empty();
+        state.x = (0..rows)
+            .map(|row| (0..inputs).map(|i| noise(row * 64 + i)).collect())
+            .collect();
+        let y = state.x.iter().enumerate();
+        state.y = y
+            .map(|(row, x)| 3.0 * x[0] + 0.8 * noise(row as u32 * 64 + 63))
+            .collect();
+        state.x_columns = (1..=inputs).map(|i| format!("input {i}")).collect();
+        state
+    }
+
+    #[test]
+    fn tells_if_the_model_is_good_on_new_data() {
+        let mut state = noisy(400, 2);
+        train(&mut state);
+        assert_eq!((state.verdict(), state.scores().len()), (None, 1));
+
+        state.test = true;
+        train(&mut state);
+        assert_eq!(state.verdict(), Some(Verdict::Good));
+        assert_eq!((state.scores().len(), state.small_test()), (2, None));
+        assert!(state.message.text.contains("320 rows, and tested on 80"));
+
+        let mut state = noisy(24, 15);
+        state.test = true;
+        train(&mut state);
+        assert_eq!(state.verdict(), Some(Verdict::Overfitting));
+        assert!(state.small_test().unwrap().contains("5 rows"));
+
+        // y has nothing to do with the inputs.
+        let mut state = noisy(400, 2);
+        state.y = (0..400).map(|row| f64::from(row % 2)).collect();
+        state.test = true;
+        train(&mut state);
+        assert_eq!(state.verdict(), Some(Verdict::TooSimple));
+
+        // With very few rows, all of them are for training.
+        let mut state = with_data(LINE);
+        state.test = true;
+        train(&mut state);
+        assert!(state.model.is_some() && state.split.is_none());
+    }
+
+    #[test]
+    fn shows_the_model_during_the_training() {
+        let mut state = shop(1);
+        assert_eq!(state.model_at(0.5), None);
+        train(&mut state);
+        let (step, model) = state.model_at(0.0).unwrap();
+        assert_eq!((step, model), (Some(0), Fitted::untrained(true, 1)));
+        let (step, model) = state.model_at(1.0).unwrap();
+        assert_eq!(Some(model.clone()), state.model);
+        assert_eq!(step, state.losses.as_ref().map(|l| l.train.len() - 1));
+        let curve = state.curve(&model).unwrap();
+        assert!(curve.len() > 100 && curve.is_sorted_by(|a, b| a[1] < b[1]));
+        for i in 0..=100 {
+            assert!(state.model_at(i as f32 / 100.0).is_some());
+        }
+
+        // A loaded model has no steps, but it can still move.
+        state.forget_model();
+        state.model = Some(model);
+        assert_eq!(state.model_at(0.5).unwrap().0, None);
+    }
+
+    #[test]
+    fn exports_the_graph_of_each_tab() {
+        let image = TempFile::new("tabs.svg", b"");
+        for (inputs, test, tab, expected) in [
+            (1, false, Tab::Model, "Probability of Yes"),
+            (2, false, Tab::Model, "Right and wrong answers: Data"),
+            (2, true, Tab::Model, "Right and wrong answers: New data"),
+            (2, false, Tab::Loss, "Log loss"),
+            (2, true, Tab::Loss, "New data"),
+            (2, false, Tab::Inputs, "What counts for bought"),
+        ] {
+            let mut state = shop(inputs);
+            assert!(!state.has_graph(Tab::Loss) && !state.has_graph(Tab::Inputs));
+            state.test = test;
+            train(&mut state);
+            state.tab = tab;
+            state.export_plot(&image.0);
+            assert!(!state.message.is_error, "{}", state.message.text);
+            let svg = fs::read_to_string(&image.0).unwrap();
+            assert!(svg.contains(expected), "{expected}");
+        }
+    }
+
+    #[test]
+    fn a_model_for_yes_and_no_is_saved_and_loaded() {
+        let file = TempFile::new("logistic.csv", b"");
+        let mut state = shop(2);
+        train(&mut state);
+        let expected = state.model.clone();
+        state.save_model(&file.0);
+        state.reset();
+        state.load_model(&file.0);
+        assert_eq!(state.model, expected);
+        assert!(!state.has_graph(Tab::Loss) && state.has_graph(Tab::Inputs));
+        // It cannot be used to estimate a number.
+        let mut numbers = noisy(10, 2);
+        numbers.load_model(&file.0);
+        assert!(numbers.message.is_error);
+    }
+
+    #[test]
+    fn large_data_is_drawn_with_fewer_points() {
+        let mut state = noisy(10_000, 2);
+        state.test = true;
+        train(&mut state);
+        let (drawn, all) = state.drawn_rows().unwrap();
+        assert!(all == 10_000 && drawn <= 2 * MOST_POINTS && drawn > MOST_POINTS);
+        assert_eq!(noisy(50, 2).drawn_rows(), None);
+    }
+
+    #[test]
+    fn the_summary_follows_the_model_and_the_loss() {
+        let mut state = noisy(50, 2);
+        assert_eq!(state.summary().scores, [None]);
+        train(&mut state);
+        let rmse = state.summary();
+        assert!(rmse.scores[0].is_some() && rmse.effects.len() == 2);
+        assert_eq!(rmse.effects[0].0, "input 1");
+        state.loss = Loss::L2;
+        assert_ne!(state.summary().losses, rmse.losses);
+        state.reset();
+        assert_eq!(state.summary().scores, [None]);
+    }
+
+    #[test]
+    fn the_settings_go_back_to_the_same_screen() {
+        let mut state = with_data(LINE);
+        train(&mut state);
+        state.show_settings();
+        assert_eq!(state.screen, Screen::Settings);
+        state.close_settings();
+        assert!(state.screen == Screen::Work && state.model.is_some());
     }
 }

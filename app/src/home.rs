@@ -4,13 +4,18 @@ use crate::kind::ModelKind;
 use crate::state::State;
 use crate::theme;
 use eframe::egui::{
-    Color32, CursorIcon, Frame, Painter, Rect, RichText, Role, Sense, Stroke, Ui, WidgetInfo, pos2,
+    Color32, CursorIcon, Frame, Painter, Rect, RichText, Role, Sense, Shape, Stroke, Ui,
+    WidgetInfo, pos2,
 };
 
 pub fn show(ui: &mut Ui, state: &mut State) {
     ui.add_space(ui.available_height() * 0.08);
     ui.vertical_centered(|ui| {
         theme::welcome(ui, "ML Regression");
+        let name = state.settings.name.trim();
+        if !name.is_empty() {
+            ui.label(RichText::new(format!("Hello, {name}!")).size(18.0).strong());
+        }
         ui.label("Learn from your data and make predictions, without writing code.");
     });
     ui.add_space(32.0);
@@ -44,9 +49,9 @@ fn model_card(ui: &mut Ui, kind: ModelKind) -> bool {
         draw(&painter, rect.shrink(18.0), kind, theme::line_color(ui));
         ui.add_space(8.0);
         ui.label(RichText::new(kind.name()).heading().strong());
-        // Room for two lines in each card, so all the cards have the same height.
+        // Room for the longest text, so all the cards have the same height.
         ui.scope(|ui| {
-            ui.set_min_height(36.0);
+            ui.set_min_height(72.0);
             ui.label(kind.description());
         });
     }
@@ -89,6 +94,25 @@ fn draw(painter: &Painter, rect: Rect, kind: ModelKind, yellow: Color32) {
                 painter.circle_filled(at(0.25, y), 6.0, blue);
             }
             painter.circle_filled(at(0.75, 0.5), 13.0, yellow);
+        }
+        ModelKind::Logistic => {
+            let curve = (0..=40).map(|i| {
+                let x = i as f32 / 40.0;
+                at(x, 0.95 - 0.9 / (1.0 + (-(x - 0.5) * 12.0).exp()))
+            });
+            painter.add(Shape::line(curve.collect(), line));
+            for (x, y) in [
+                (0.06, 0.95),
+                (0.2, 0.95),
+                (0.36, 0.95),
+                (0.56, 0.95),
+                (0.44, 0.05),
+                (0.66, 0.05),
+                (0.8, 0.05),
+                (0.94, 0.05),
+            ] {
+                painter.circle_filled(at(x, y), 5.0, blue);
+            }
         }
     }
 }

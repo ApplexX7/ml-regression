@@ -1,37 +1,37 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
+use crate::graphs::{Graphs, cut, number};
 use crate::settings::Settings;
 use crate::splash::Splash;
-use crate::state::{self, PLOT_FILE, Screen, State, THETA_FILE};
-use crate::{columns, dialogs, home, screenshot, settings, start, theme};
+use crate::state::{self, Screen, State, Summary, THETA_FILE, Verdict};
+use crate::{columns, dialogs, home, preferences, screenshot, settings, start, theme};
 use eframe::egui::{
-    self, Align, Align2, Button, CentralPanel, Color32, ColorImage, ComboBox, Context, DragValue,
-    Grid, Layout, Panel, RichText, ScrollArea, TextEdit, ThemePreference, Ui, Window,
+    self, Align, Align2, Button, CentralPanel, ColorImage, ComboBox, Context, DragValue, Grid,
+    Label, Layout, Panel, RichText, ScrollArea, TextEdit, Ui, Window,
 };
-use egui_plot::{Corner, GridInput, GridMark, Legend, Line, MarkerShape, Plot, PlotPoints, Points};
 use ml_regression::Loss;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-const HELP: [(&str, &str); 9] = [
+const HELP: [(&str, &str); 12] = [
     (
         "What is this?",
-        "This app learns how one number depends on others, such as a price on a size, then \
-         makes predictions. This is called linear regression. Linear \
-         regression uses one value, and multiple linear regression uses several.",
+        "This app learns from your data, then makes predictions. Linear regression predicts a \
+         number, such as a price, from one value. Multiple linear regression uses several values. \
+         Logistic regression answers yes or no, with a probability.",
     ),
     (
         "1. Choose a model and your data",
-        "Choose a model on the home screen, then a file, or paste your data. You need at least 2 columns of numbers and \
-         2 rows. The first line can contain the names of the columns. Write decimals with \
-         a point: 1234.5",
+        "Choose a model on the home screen, then a file, or paste your data. The first line can \
+         contain the names of the columns. Write decimals with a point: 1234.5",
     ),
     (
         "2. Choose the columns",
-        "X is the number you know. With multiple linear regression, check all the numbers \
-         you know. Y is the number to predict. You can change the names.",
+        "X is the number you know, and Y is what you want to predict. With several inputs, check \
+         all the numbers you know. For logistic regression, Y needs exactly 2 different answers, \
+         such as yes and no, or 1 and 0. Choose the one that means yes.",
     ),
     (
         "3. Train",
@@ -41,7 +41,19 @@ const HELP: [(&str, &str); 9] = [
     (
         "4. Check the result",
         "R² tells how good the estimates are: 1 is perfect, 0 is no better than always answering \
-         the average. The loss measures the errors: lower is better, and 0 is perfect.",
+         the average. For logistic regression, the accuracy is the share of right answers. The \
+         loss measures the errors: lower is better, and 0 is perfect.",
+    ),
+    (
+        "Is the model good on new data?",
+        "A model can learn your rows by heart, and then be bad on new ones. This is called \
+         overfitting. Check Test on new data: the app keeps 20% of the rows, trains without them, \
+         and compares both scores. Uncheck it at the end to learn from all the rows.",
+    ),
+    (
+        "Regularization",
+        "It keeps the model simple, which helps if you have few rows and many inputs. 0 turns it \
+         off. Try 0.01, 0.1 and 1 with Test on new data, and keep the best one.",
     ),
     (
         "Which loss?",
@@ -52,19 +64,24 @@ const HELP: [(&str, &str); 9] = [
     ),
     (
         "5. Predict",
-        "Type what you know to get the estimated Y. Estimates far away from your data are \
-         less reliable.",
+        "Type what you know to get the estimated Y, or the answer and its probability. Estimates \
+         far away from your data are less reliable.",
     ),
     (
-        "The graph",
-        "With one input: your data and the line. With several inputs: the estimates and the \
-         real values. The closer the points are to the line, the better.",
+        "The graphs",
+        "Model shows the line or the curve, the estimates next to the real values, or the right \
+         and wrong answers. Loss shows how the errors went down during the training: if the line \
+         of new data goes up again, the model is overfitting. Inputs shows how much each input \
+         counts. Play again repeats the animation.",
+    ),
+    (
+        "Settings",
+        "Your name, light or dark, the animations, and whether the last files are remembered.",
     ),
     (
         "What is remembered",
-        "The theme, the last model, the last folder and the list of recent files, on this \
-         computer only. Pasted data is copied too. Turn this off with Remember, in the list of \
-         recent files.",
+        "Your settings, the last model, the last folder and the list of recent files, on this \
+         computer only. Pasted data is copied too. Turn this off in the settings.",
     ),
 ];
 
@@ -75,6 +92,7 @@ pub struct App {
     settings_folder: Option<PathBuf>,
     help_is_open: bool,
     splash: Splash,
+    graphs: Graphs,
     /// Receives the picture of the window, after a click on Screenshot.
     screenshot: Option<Receiver<Arc<ColorImage>>>,
 }
@@ -89,10 +107,11 @@ impl App {
         ctx.set_theme(settings.theme);
         Self {
             state: State::new(settings.clone(), settings_folder.as_deref()),
+            splash: Splash::new(settings.animations),
+            graphs: Graphs::default(),
             saved_settings: settings,
             settings_folder,
             help_is_open: false,
-            splash: Splash::default(),
             screenshot: None,
         }
     }
@@ -119,37 +138,31 @@ impl App {
             if matches!(screen, Screen::Columns | Screen::Work) && ui.button("New data").clicked() {
                 self.state.show_start();
             }
-            if self.state.screen == Screen::Work {
-                if ui.button("Columns").clicked() {
-                    self.state.show_columns();
-                }
-                let State {
-                    source,
-                    x_columns,
-                    y_column,
-                    ..
-                } = &self.state;
-                ui.label(format!("{source}: {y_column} by {}", x_columns.join(", ")));
+            if screen == Screen::Work && ui.button("Columns").clicked() {
+                self.state.show_columns();
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Help").clicked() {
                     self.help_is_open = !self.help_is_open;
                 }
-                ui.menu_button("Theme", |ui| {
-                    let chosen = &mut self.state.settings.theme;
-                    for (theme, name) in [
-                        (ThemePreference::System, "Same as the computer"),
-                        (ThemePreference::Light, "Light"),
-                        (ThemePreference::Dark, "Dark"),
-                    ] {
-                        if ui.selectable_value(chosen, theme, name).clicked() {
-                            ui.ctx().set_theme(theme);
-                            ui.close();
-                        }
-                    }
-                });
+                if self.state.screen != Screen::Settings && ui.button("Settings").clicked() {
+                    self.state.show_settings();
+                }
                 if ui.button("Screenshot").clicked() {
                     self.screenshot = Some(screenshot::take(ui.ctx()));
+                }
+                if self.state.screen == Screen::Work {
+                    let State {
+                        source,
+                        x_columns,
+                        y_column,
+                        ..
+                    } = &self.state;
+                    let text = format!("{source}: {y_column} by {}", x_columns.join(", "));
+                    // It uses the space that the buttons leave.
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(Label::new(text).truncate());
+                    });
                 }
             });
         });
@@ -184,22 +197,48 @@ impl App {
     }
 
     fn training(&mut self, ui: &mut Ui) {
+        let state = &mut self.state;
         Grid::new("training").num_columns(2).show(ui, |ui| {
             ui.label("Learning rate");
-            ui.add(
-                DragValue::new(&mut self.state.learning_rate)
-                    .speed(0.01)
-                    .range(0.0..=10.0)
-                    .max_decimals(6),
-            );
+            ui.horizontal(|ui| {
+                if state.logistic {
+                    ui.checkbox(&mut state.automatic_rate, "Automatic");
+                }
+                if !(state.logistic && state.automatic_rate) {
+                    ui.add(
+                        DragValue::new(&mut state.learning_rate)
+                            .speed(0.01)
+                            .range(0.0..=10.0)
+                            .max_decimals(6),
+                    );
+                }
+            });
             ui.end_row();
             ui.label("Iterations");
             ui.add(
-                DragValue::new(&mut self.state.iterations)
+                DragValue::new(&mut state.iterations)
                     .speed(100.0)
                     .range(1..=10_000_000),
             );
             ui.end_row();
+            ui.label("Regularization");
+            ui.add(
+                DragValue::new(&mut state.regularization)
+                    .speed(0.01)
+                    .range(0.0..=1000.0)
+                    .max_decimals(6),
+            )
+            .on_hover_text("Keeps the model simple, against overfitting. 0 turns it off.");
+            ui.end_row();
+        });
+        let can_test = state.can_test();
+        ui.add_enabled_ui(can_test, |ui| {
+            ui.checkbox(&mut state.test, "Test on new data")
+                .on_hover_text(
+                    "Keeps 20% of the rows, trains without them, then checks if the model is also \
+                     good on them.",
+                )
+                .on_disabled_hover_text("This needs at least 5 rows");
         });
 
         ui.horizontal(|ui| {
@@ -218,31 +257,105 @@ impl App {
     }
 
     fn result(&mut self, ui: &mut Ui) {
+        let summary = self.state.summary();
         let state = &self.state;
-        let mut rows = Vec::new();
-        // Before training, all thetas are 0.
-        let theta0 = state.model.as_ref().map_or(0.0, |model| model.theta0);
-        rows.push(("theta0".to_string(), number(theta0)));
-        for (i, column) in state.x_columns.iter().enumerate() {
-            let theta = state.model.as_ref().map_or(0.0, |model| model.thetas[i]);
-            rows.push((format!("theta{} ({})", i + 1, short(column)), number(theta)));
-        }
+        let score = if state.logistic {
+            "Accuracy"
+        } else {
+            "R² score"
+        };
+        let scores = &summary.scores;
+        let logistic = state.logistic;
         let optional = |value: Option<f64>| value.map_or("-".to_string(), number);
-        rows.push(("R² score".to_string(), optional(state.r_squared())));
-
-        Grid::new("result").num_columns(2).show(ui, |ui| {
-            for (name, value) in rows {
-                ui.label(name);
-                ui.monospace(value);
+        let percent = |value: Option<f64>| match value {
+            Some(value) if logistic => format!("{:.1}%", value * 100.0),
+            value => optional(value),
+        };
+        Grid::new("result").num_columns(3).show(ui, |ui| {
+            if scores.len() > 1 {
+                ui.label("");
+                ui.weak("Training");
+                ui.weak("New data");
+                ui.end_row();
+            }
+            ui.label(score);
+            for &value in scores {
+                ui.monospace(percent(value));
+            }
+            ui.end_row();
+            if logistic {
+                ui.label("Log loss");
+                for &value in &summary.losses {
+                    ui.monospace(optional(value));
+                }
                 ui.end_row();
             }
         });
-        self.loss(ui);
+        if logistic {
+            self.mistakes(ui, &summary);
+        } else {
+            self.loss(ui, &summary);
+        }
+        self.verdict(ui, &summary);
+
+        ui.add_space(4.0);
+        let state = &self.state;
+        Grid::new("thetas").num_columns(2).show(ui, |ui| {
+            // Before training, all thetas are 0.
+            let theta0 = state.model.as_ref().map_or(0.0, |model| model.theta0);
+            ui.label("theta0");
+            ui.monospace(number(theta0));
+            ui.end_row();
+            for (i, column) in state.x_columns.iter().enumerate() {
+                let theta = state.model.as_ref().map_or(0.0, |model| model.thetas[i]);
+                ui.label(format!("theta{} ({})", i + 1, short(column)));
+                ui.monospace(number(theta));
+                ui.end_row();
+            }
+        });
+    }
+
+    /// The two kinds of mistakes of a logistic regression.
+    fn mistakes(&self, ui: &mut Ui, summary: &Summary) {
+        let state = &self.state;
+        let Some(matrix) = summary.answers else {
+            return;
+        };
+        let yes = cut(&state.words[1], 12);
+        let on = match state.split {
+            Some(_) => "On new data: ",
+            None => "",
+        };
+        ui.label(format!(
+            "{on}{} wrong {yes}, {} missed {yes}",
+            matrix.false_yes, matrix.false_no
+        ));
+    }
+
+    /// Whether the model is good on new data, in simple words.
+    fn verdict(&self, ui: &mut Ui, summary: &Summary) {
+        let state = &self.state;
+        if state.model.is_none() {
+            return;
+        }
+        if let Some(verdict) = summary.verdict {
+            let color = match verdict {
+                Verdict::Good => theme::strong_color(ui),
+                _ => ui.visuals().error_fg_color,
+            };
+            ui.label(RichText::new(verdict.text()).strong().color(color));
+        }
+        if let Some(warning) = state.small_test() {
+            ui.weak(warning);
+        }
+        if state.split.is_none() && state.can_test() {
+            ui.weak("Is it also good on rows it has never seen? Check Test on new data.");
+        }
     }
 
     /// A menu to choose the loss, with its value and what it means.
-    fn loss(&mut self, ui: &mut Ui) {
-        let value = self.state.loss().map_or("-".to_string(), number);
+    fn loss(&mut self, ui: &mut Ui, summary: &Summary) {
+        let values = &summary.losses;
         let chosen = &mut self.state.loss;
         ui.horizontal(|ui| {
             ui.label("Loss");
@@ -255,8 +368,20 @@ impl App {
                         ui.selectable_value(chosen, loss, text);
                     }
                 });
-            ui.monospace(value);
+            if let [value] = values[..] {
+                ui.monospace(value.map_or("-".to_string(), number));
+            }
         });
+        if let [train, test] = values[..] {
+            let text = |value: Option<f64>| value.map_or("-".to_string(), number);
+            Grid::new("losses").num_columns(2).show(ui, |ui| {
+                for (name, value) in [("Training", train), ("New data", test)] {
+                    ui.weak(name);
+                    ui.monospace(text(value));
+                    ui.end_row();
+                }
+            });
+        }
         ui.label(RichText::new(loss_meaning(*chosen)).weak());
     }
 
@@ -284,9 +409,20 @@ impl App {
             ui.colored_label(ui.visuals().error_fg_color, text);
         } else if state.inputs.iter().any(is_empty) {
             ui.label("Type a value in each field");
+        } else if state.logistic && state.model.is_none() {
+            ui.label("Train the model to get an answer");
         } else if let Some(y) = state.prediction() {
-            let text = format!("{} = {}", short(&state.y_column), number(y));
+            let name = short(&state.y_column);
+            let [no, yes] = &state.words;
+            let text = match (state.logistic, y >= 0.5) {
+                (false, _) => format!("{name} = {}", number(y)),
+                (true, true) => format!("{name}: {}", cut(yes, 14)),
+                (true, false) => format!("{name}: {}", cut(no, 14)),
+            };
             ui.label(RichText::new(text).strong().size(18.0));
+            if state.logistic {
+                ui.label(format!("Chance of {}: {}", cut(yes, 14), chance(y)));
+            }
             if state.model.is_none() {
                 ui.label("Train the model to get a real estimate");
             }
@@ -308,81 +444,6 @@ impl App {
                 self.state.load_model(&path);
             }
         });
-        let has_graph = !self.state.has_several_inputs() || self.state.model.is_some();
-        if ui
-            .add_enabled(has_graph, Button::new("Export graph as SVG"))
-            .clicked()
-            && let Some(path) = dialogs::save(&folder, PLOT_FILE, "Graph")
-        {
-            self.state.export_plot(&path);
-        }
-    }
-
-    fn graph(&self, ui: &mut Ui) {
-        let state = &self.state;
-        let colors = Colors::new(ui.visuals().dark_mode);
-        let points: PlotPoints = state
-            .x
-            .iter()
-            .zip(&state.y)
-            .map(|(x, &y)| [x[0], y])
-            .collect();
-        let line = state.line();
-        let prediction = state.predicted_point();
-
-        // A new name for each dataset makes the graph fit the new data.
-        Plot::new(format!("graph {}", state.data_version))
-            .x_axis_label(state.x_columns.join(", "))
-            .y_axis_label(state.y_column.as_str())
-            .x_grid_spacer(grid)
-            .y_grid_spacer(grid)
-            .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
-            .legend(Legend::default())
-            .show(ui, |plot| {
-                if let Some(line) = line {
-                    plot.line(
-                        Line::new("Regression line", line.to_vec())
-                            .width(3.0)
-                            .color(colors.line),
-                    );
-                }
-                plot.points(Points::new("Data", points).radius(5.0).color(colors.data));
-                if let Some(point) = prediction {
-                    plot.points(
-                        Points::new("Prediction", vec![point])
-                            .shape(MarkerShape::Diamond)
-                            .radius(8.0)
-                            .color(colors.prediction),
-                    );
-                }
-            });
-    }
-
-    /// Several inputs cannot be drawn as a line, so this graph compares the
-    /// estimates with the real values.
-    fn comparison(&self, ui: &mut Ui) {
-        let state = &self.state;
-        let (Some(points), Some(line)) = (state.comparison(), state.perfect_line()) else {
-            let text = "Press Train to compare the estimates with the real values";
-            ui.centered_and_justified(|ui| ui.label(text));
-            return;
-        };
-        let colors = Colors::new(ui.visuals().dark_mode);
-        Plot::new(format!("comparison {}", state.data_version))
-            .x_axis_label(format!("Real {}", state.y_column))
-            .y_axis_label(format!("Estimated {}", state.y_column))
-            .x_grid_spacer(grid)
-            .y_grid_spacer(grid)
-            .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
-            .legend(Legend::default().position(Corner::LeftTop))
-            .show(ui, |plot| {
-                plot.line(
-                    Line::new("Perfect estimate", line.to_vec())
-                        .width(3.0)
-                        .color(colors.line),
-                );
-                plot.points(Points::new("Data", points).radius(5.0).color(colors.data));
-            });
     }
 
     /// The screen to train, predict and see the graph.
@@ -399,11 +460,7 @@ impl App {
                 });
             });
         CentralPanel::default().show(ui, |ui| {
-            if self.state.has_several_inputs() {
-                self.comparison(ui);
-            } else {
-                self.graph(ui);
-            }
+            self.graphs.show(ui, &mut self.state);
         });
     }
 
@@ -466,56 +523,12 @@ impl eframe::App for App {
                 CentralPanel::default().show(ui, |ui| columns::show(ui, &mut self.state));
             }
             Screen::Work => self.work(ui),
+            Screen::Settings => {
+                CentralPanel::default().show(ui, |ui| preferences::show(ui, &mut self.state));
+            }
         }
         self.help(ui);
     }
-}
-
-/// The colors of the graph. They stay different for colorblind people.
-struct Colors {
-    data: Color32,
-    line: Color32,
-    prediction: Color32,
-}
-
-impl Colors {
-    fn new(dark_mode: bool) -> Self {
-        if dark_mode {
-            Self {
-                data: Color32::from_rgb(51, 140, 237),
-                line: Color32::from_rgb(250, 204, 21),
-                prediction: Color32::from_rgb(0, 168, 136),
-            }
-        } else {
-            Self {
-                data: Color32::from_rgb(37, 125, 224),
-                line: Color32::from_rgb(217, 145, 0),
-                prediction: Color32::from_rgb(0, 184, 148),
-            }
-        }
-    }
-}
-
-/// Places 4 to 8 grid lines on round numbers, each with its value on the axis.
-fn grid(input: GridInput) -> Vec<GridMark> {
-    let (min, max) = input.bounds;
-    let step_size = round_step((max - min) / 8.0);
-    let first = (min / step_size).ceil();
-    (0..=8)
-        .map(|i| (first + f64::from(i)) * step_size)
-        .take_while(|&value| value <= max)
-        .map(|value| GridMark { value, step_size })
-        .collect()
-}
-
-/// The next number of the form 1, 2 or 5 times a power of 10.
-fn round_step(min_step: f64) -> f64 {
-    let power = 10_f64.powf(min_step.log10().floor());
-    let factor = [1.0, 2.0, 5.0]
-        .into_iter()
-        .find(|factor| factor * power >= min_step)
-        .unwrap_or(10.0);
-    factor * power
 }
 
 fn loss_name(loss: Loss) -> &'static str {
@@ -543,46 +556,21 @@ fn loss_meaning(loss: Loss) -> &'static str {
 
 /// A column name that fits in the panel.
 fn short(name: &str) -> String {
-    if name.chars().count() <= 14 {
-        return name.to_string();
-    }
-    let start: String = name.chars().take(13).collect();
-    format!("{start}…")
+    cut(name, 14)
 }
 
-/// A number with about 6 significant digits.
-fn number(value: f64) -> String {
-    let size = value.abs();
-    if size == 0.0 {
-        "0".to_string()
-    } else if (1e-6..1e12).contains(&size) {
-        let decimals = (5.0 - size.log10().floor()).max(0.0) as usize;
-        format!("{value:.decimals$}")
-    } else {
-        format!("{value:.4e}")
+/// A probability. The model is never completely sure, so it does not say 0% or 100%.
+fn chance(probability: f64) -> String {
+    match probability * 100.0 {
+        percent if percent < 0.1 => "less than 0.1%".to_string(),
+        percent if percent > 99.9 => "more than 99.9%".to_string(),
+        percent => format!("{percent:.1}%"),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn grid_lines_are_on_round_numbers() {
-        let values = |min, max| -> Vec<f64> {
-            let input = GridInput {
-                bounds: (min, max),
-                base_step_size: 1.0,
-            };
-            grid(input).iter().map(|mark| mark.value).collect()
-        };
-        assert_eq!(
-            values(8_000.0, 147_000.0),
-            [20e3, 40e3, 60e3, 80e3, 100e3, 120e3, 140e3]
-        );
-        assert_eq!(values(-1.0, 1.0), [-1.0, -0.5, 0.0, 0.5, 1.0]);
-        assert_eq!(values(0.0, 8.0).len(), 9);
-    }
 
     #[test]
     fn every_loss_is_explained() {
@@ -595,17 +583,9 @@ mod tests {
     }
 
     #[test]
-    fn long_names_are_cut() {
-        assert_eq!(short("km"), "km");
-        assert_eq!(short("température extérieure"), "température e…");
-    }
-
-    #[test]
-    fn numbers_keep_their_important_digits() {
-        assert_eq!(number(8499.59964), "8499.60");
-        assert_eq!(number(-0.021448963), "-0.0214490");
-        assert_eq!(number(1_234_567.8), "1234568");
-        assert_eq!(number(0.0), "0");
-        assert_eq!(number(1.5e-9), "1.5000e-9");
+    fn the_model_is_never_completely_sure() {
+        assert_eq!(chance(0.873), "87.3%");
+        assert_eq!(chance(0.0), "less than 0.1%");
+        assert_eq!(chance(0.99999), "more than 99.9%");
     }
 }

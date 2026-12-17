@@ -1,15 +1,19 @@
-//! A window to explore linear regression on any CSV file.
+//! A window to explore linear and logistic regression on any CSV file.
 
 // Without this, Windows opens a terminal behind the window. Debug builds keep it,
 // to show error messages.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod animation;
 mod columns;
 mod dialogs;
+mod fitted;
 mod folder;
+mod graphs;
 mod home;
 mod icon;
 mod kind;
+mod preferences;
 mod screenshot;
 mod settings;
 mod splash;

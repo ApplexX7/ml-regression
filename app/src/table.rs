@@ -8,10 +8,50 @@ pub struct Column {
     pub values: Vec<f64>,
 }
 
+/// A column with exactly two different values, such as yes and no.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answers {
+    pub name: String,
+    pub words: [String; 2],
+    /// Whether each row has the second word.
+    pub second: Vec<bool>,
+    /// Its position in the columns of numbers, if the words are numbers.
+    pub column: Option<usize>,
+}
+
+impl Answers {
+    /// Which of the two words probably means yes.
+    pub fn likely_yes(&self) -> usize {
+        let is = |word: &String, known: &[&str]| known.contains(&word.to_lowercase().as_str());
+        let [first, second] = &self.words;
+        let first_is_yes = is(first, &["1", "yes", "y", "true", "oui", "vrai"])
+            || is(second, &["0", "no", "n", "false", "non", "faux"]);
+        usize::from(!first_is_yes)
+    }
+
+    /// Finds the two words of a column. Large and small letters are the same.
+    fn find(name: &str, values: &[&str], column: Option<usize>) -> Option<Self> {
+        let first = *values.first()?;
+        let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+        let second = *values.iter().find(|value| !same(value, first))?;
+        let two_words = values
+            .iter()
+            .all(|value| !value.is_empty() && (same(value, first) || same(value, second)));
+        two_words.then(|| Self {
+            name: name.to_string(),
+            words: [first, second].map(str::to_string),
+            second: values.iter().map(|value| same(value, second)).collect(),
+            column,
+        })
+    }
+}
+
 /// The columns that contain only numbers, all with the same length.
 #[derive(Debug, Default)]
 pub struct Table {
     pub columns: Vec<Column>,
+    /// The columns with two answers, for logistic regression.
+    pub answers: Vec<Answers>,
     /// The other columns, each with its first value that is not a number.
     pub hidden: Vec<String>,
 }
@@ -48,20 +88,31 @@ impl Table {
                 _ if width == 2 => ["X", "Y"][index].to_string(),
                 _ => format!("Column {}", index + 1),
             };
+            let texts: Vec<&str> = data.iter().map(|(_, row)| &row[index]).collect();
             let bad = data.iter().find(|(_, row)| number(&row[index]).is_none());
             if let Some((line, row)) = bad {
+                // Numbers next to text are probably a mistake, and not an answer.
+                let only_text = texts.iter().all(|text| text.parse::<f64>().is_err());
+                // With 2 rows, any 2 names would be answers.
+                if only_text && texts.len() > 2 {
+                    table.answers.extend(Answers::find(&name, &texts, None));
+                }
                 table
                     .hidden
                     .push(format!("{name} (line {line}: '{}')", &row[index]));
             } else {
-                let values = data
-                    .iter()
-                    .filter_map(|(_, row)| number(&row[index]))
-                    .collect();
+                let values: Vec<f64> = texts.iter().filter_map(|text| number(text)).collect();
+                // 1 and 1.0 are the same number.
+                let texts: Vec<String> = values.iter().map(f64::to_string).collect();
+                let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+                let position = table.columns.len();
+                let answers = Answers::find(&name, &texts, Some(position));
+                table.answers.extend(answers);
                 table.columns.push(Column { name, values });
             }
         }
-        if table.columns.len() < 2 {
+        let has_text_answers = table.answers.iter().any(|a| a.column.is_none());
+        if table.columns.is_empty() || table.columns.len() < 2 && !has_text_answers {
             return Err(format!(
                 "it needs at least 2 columns that contain only numbers, written like 1234.5. \
                  Not numbers: {}",
@@ -177,6 +228,29 @@ mod tests {
         let table = Table::parse("city,size,price\n\"Paris, 1er\",30,100\nLyon,50,160").unwrap();
         assert_eq!(names(&table), ["size", "price"]);
         assert_eq!(table.hidden, ["city (line 2: 'Paris, 1er')"]);
+    }
+
+    #[test]
+    fn finds_columns_with_two_answers() {
+        let text = "age,bought,city,member\n30,Yes,Paris,1\n41,no,Lyon,0\n52,yes,Nice,1.0";
+        let table = Table::parse(text).unwrap();
+        let found: Vec<_> = table
+            .answers
+            .iter()
+            .map(|a| (a.name.as_str(), a.second.clone(), a.column, a.likely_yes()))
+            .collect();
+        let expected = [
+            ("bought", vec![false, true, false], None, 0),
+            ("member", vec![false, true, false], Some(1), 0),
+        ];
+        assert_eq!(found, expected);
+        assert_eq!(table.answers[0].words, ["Yes", "no"]);
+
+        // One column of numbers is enough if there is an answer.
+        let table = Table::parse("size,result\n3,sick\n5,healthy\n4,sick").unwrap();
+        assert_eq!((table.columns.len(), table.answers.len()), (1, 1));
+        // An empty cell is not an answer.
+        assert!(Table::parse("size,result\n3,sick\n5,\n4,sick").is_err());
     }
 
     #[test]

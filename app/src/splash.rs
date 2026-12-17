@@ -1,6 +1,7 @@
 //! The short animation when the app opens: the icon appears, its line draws
 //! itself, then the home screen shows.
 
+use crate::animation::{ease, pop, progress};
 use crate::icon::{self, Parts};
 use crate::theme;
 use eframe::egui::{Align2, Event, FontId, Id, LayerId, Order, Rect, Ui, vec2};
@@ -9,13 +10,20 @@ use eframe::egui::{Align2, Event, FontId, Id, LayerId, Order, Rect, Ui, vec2};
 const FADE: f64 = 1.4;
 const END: f64 = 1.75;
 
-#[derive(Default)]
 pub struct Splash {
     start: Option<f64>,
     finished: bool,
 }
 
 impl Splash {
+    /// Without it, the home screen shows at once.
+    pub fn new(enabled: bool) -> Self {
+        Self {
+            start: None,
+            finished: !enabled,
+        }
+    }
+
     /// Draws the animation over the window. Returns whether the rest of the app
     /// must be drawn. A click or a key skips the animation.
     pub fn show(&mut self, ui: &mut Ui) -> bool {
@@ -73,22 +81,6 @@ fn parts(time: f64) -> Parts {
     }
 }
 
-/// 0 before the start, 1 after the end, and in between during the movement.
-fn progress(time: f64, start: f64, end: f64) -> f32 {
-    ((time - start) / (end - start)).clamp(0.0, 1.0) as f32
-}
-
-/// Starts fast and ends slowly.
-fn ease(t: f32) -> f32 {
-    1.0 - (1.0 - t).powi(3)
-}
-
-/// Like [`ease`], but goes a little too far before it comes back.
-fn pop(t: f32) -> f32 {
-    let t = t - 1.0;
-    1.0 + 2.7 * t.powi(3) + 1.7 * t.powi(2)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,14 +91,5 @@ mod tests {
         assert!(first.tile.abs() < 1e-6 && first.line == 0.0);
         let last = parts(FADE);
         assert_eq!(last, icon::COMPLETE);
-    }
-
-    #[test]
-    fn movements_start_at_0_and_end_at_1() {
-        for movement in [ease, pop] {
-            assert!(movement(0.0).abs() < 1e-5);
-            assert!((movement(1.0) - 1.0).abs() < 1e-5);
-            assert!((0..=100).all(|i| (-0.01..1.2).contains(&movement(i as f32 / 100.0))));
-        }
     }
 }

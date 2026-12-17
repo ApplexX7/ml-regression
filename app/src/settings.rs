@@ -12,7 +12,11 @@ const RECENT_FILES: usize = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// The name of the user, for the home screen. It can be empty.
+    pub name: String,
     pub theme: ThemePreference,
+    /// Whether the graphs and the start of the app move.
+    pub animations: bool,
     /// The last model used.
     pub kind: ModelKind,
     /// The last folder opened.
@@ -26,7 +30,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            name: String::new(),
             theme: ThemePreference::System,
+            animations: true,
             kind: ModelKind::default(),
             folder: None,
             remember_files: true,
@@ -70,6 +76,7 @@ impl Settings {
         let kind = match self.kind {
             ModelKind::Linear => "linear",
             ModelKind::MultipleLinear => "multiple-linear",
+            ModelKind::Logistic => "logistic",
         };
         let mut lines = vec![format!("theme {theme}"), format!("model {kind}")];
         let mut add_path = |name: &str, path: &PathBuf| {
@@ -81,6 +88,12 @@ impl Settings {
         self.folder.iter().for_each(|path| add_path("folder", path));
         self.recent.iter().for_each(|path| add_path("file", path));
         lines.push(format!("remember-files {}", self.remember_files));
+        lines.push(format!("animations {}", self.animations));
+        // The name has to stay on one line.
+        let name = self.name.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !name.is_empty() {
+            lines.push(format!("name {name}"));
+        }
         lines.join("\n") + "\n"
     }
 
@@ -91,6 +104,9 @@ impl Settings {
                 ("theme", "light") => settings.theme = ThemePreference::Light,
                 ("theme", "dark") => settings.theme = ThemePreference::Dark,
                 ("model", "multiple-linear") => settings.kind = ModelKind::MultipleLinear,
+                ("model", "logistic") => settings.kind = ModelKind::Logistic,
+                ("animations", "false") => settings.animations = false,
+                ("name", name) => settings.name = name.to_string(),
                 ("folder", path) => settings.folder = Some(PathBuf::from(path)),
                 ("file", path) => settings.recent.push(PathBuf::from(path)),
                 ("remember-files", "false") => settings.remember_files = false,
@@ -125,8 +141,10 @@ mod tests {
         let folder = env::temp_dir().join(format!("ml-regression-settings-{}", std::process::id()));
         assert_eq!(Settings::load(&folder), Settings::default());
         let settings = Settings {
+            name: "Zoë Martin".to_string(),
             theme: ThemePreference::Dark,
-            kind: ModelKind::MultipleLinear,
+            animations: false,
+            kind: ModelKind::Logistic,
             folder: Some(PathBuf::from("/home/me/My data")),
             remember_files: false,
             recent: vec![

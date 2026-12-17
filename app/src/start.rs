@@ -141,12 +141,7 @@ fn recent_files(ui: &mut Ui, state: &mut State, open_file: &mut Option<PathBuf>)
             state.forget_files();
         }
     });
-    if remember != state.settings.remember_files {
-        state.settings.remember_files = remember;
-        if !remember {
-            state.forget_files();
-        }
-    }
+    state.remember_files(remember);
     ui.horizontal_wrapped(|ui| {
         for path in &state.settings.recent {
             let button = ui
