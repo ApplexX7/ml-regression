@@ -15,14 +15,7 @@ impl MultiModel {
     ///
     /// Fails if `x` does not have one value per input of the model.
     pub fn estimate(&self, x: &[f64]) -> Result<f64, Error> {
-        if x.len() != self.thetas.len() {
-            return Err(Error::InputCountMismatch {
-                expected: self.thetas.len(),
-                found: x.len(),
-            });
-        }
-        let sum: f64 = self.thetas.iter().zip(x).map(|(theta, x)| theta * x).sum();
-        Ok(self.theta0 + sum)
+        weighted_sum(self.theta0, &self.thetas, x)
     }
 
     /// Measures how far the estimates are from `y`, with the [`Loss`] of your
@@ -92,12 +85,7 @@ impl Trainer {
         let inputs = check_rows(x, y)?;
         self.check_learning_rate()?;
 
-        let columns = (0..inputs)
-            .map(|index| {
-                let column: Vec<f64> = x.iter().map(|row| row.as_ref()[index]).collect();
-                standardize(&column).ok_or(Error::ConstantInput { index })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let columns = standardize_columns(x, inputs)?;
 
         let mut model = MultiModel {
             theta0: 0.0,
@@ -107,20 +95,55 @@ impl Trainer {
             gradient_step(&mut model, &columns, y, self.learning_rate);
         }
 
-        // Undo the scaling, as in `Trainer::fit` but for each input.
-        for (theta, column) in model.thetas.iter_mut().zip(&columns) {
-            *theta /= column.std;
-            model.theta0 -= *theta * column.mean;
-        }
-        if !model.theta0.is_finite() || model.thetas.iter().any(|t| !t.is_finite()) {
-            return Err(Error::Diverged);
-        }
+        undo_scaling(&mut model.theta0, &mut model.thetas, &columns)?;
         Ok(model)
     }
 }
 
+/// `theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...`
+pub(crate) fn weighted_sum(theta0: f64, thetas: &[f64], x: &[f64]) -> Result<f64, Error> {
+    if x.len() != thetas.len() {
+        return Err(Error::InputCountMismatch {
+            expected: thetas.len(),
+            found: x.len(),
+        });
+    }
+    let sum: f64 = thetas.iter().zip(x).map(|(theta, x)| theta * x).sum();
+    Ok(theta0 + sum)
+}
+
+/// Standardizes each input.
+pub(crate) fn standardize_columns<R: AsRef<[f64]>>(
+    x: &[R],
+    inputs: usize,
+) -> Result<Vec<Standardized>, Error> {
+    (0..inputs)
+        .map(|index| {
+            let column: Vec<f64> = x.iter().map(|row| row.as_ref()[index]).collect();
+            standardize(&column).ok_or(Error::ConstantInput { index })
+        })
+        .collect()
+}
+
+/// Converts thetas learned on standardized inputs back to the original units,
+/// as in `Trainer::fit` but for each input.
+pub(crate) fn undo_scaling(
+    theta0: &mut f64,
+    thetas: &mut [f64],
+    columns: &[Standardized],
+) -> Result<(), Error> {
+    for (theta, column) in thetas.iter_mut().zip(columns) {
+        *theta /= column.std;
+        *theta0 -= *theta * column.mean;
+    }
+    if !theta0.is_finite() || thetas.iter().any(|t| !t.is_finite()) {
+        return Err(Error::Diverged);
+    }
+    Ok(())
+}
+
 /// Checks the data and returns the number of inputs.
-fn check_rows<R: AsRef<[f64]>>(x: &[R], y: &[f64]) -> Result<usize, Error> {
+pub(crate) fn check_rows<R: AsRef<[f64]>>(x: &[R], y: &[f64]) -> Result<usize, Error> {
     if x.len() != y.len() {
         return Err(Error::LengthMismatch {
             x: x.len(),
