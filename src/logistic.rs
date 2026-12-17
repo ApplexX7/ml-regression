@@ -197,6 +197,11 @@ impl Trainer {
     }
 
     /// Gradient descent on the log loss, over the whole dataset.
+    ///
+    /// It uses the momentum of Nesterov: each step starts a bit further in the
+    /// direction of the one before. This needs far fewer steps when the
+    /// thetas learn at different speeds. If the momentum goes the wrong way, it
+    /// starts again from zero.
     fn descend(
         &self,
         theta0: &mut f64,
@@ -205,54 +210,97 @@ impl Trainer {
         y: &[f64],
     ) -> Result<(), Error> {
         let m = y.len() as f64;
-        // `theta0 + thetas[0] * x[0] + ...` for each row.
+        // The place where the next step starts: the thetas plus the momentum.
+        let mut start0 = *theta0;
+        let mut starts = thetas.to_vec();
+        let mut speed: f64 = 1.0;
+
+        // `start0 + starts[0] * x[0] + ...` for each row.
         let mut sums = vec![0.0; y.len()];
         let mut errors = vec![0.0; y.len()];
         let mut gradients = vec![0.0; thetas.len()];
+        // The loss at the last two checks, the older one first.
+        let mut losses = [mean_loss(&sums, y); 2];
+        let mut largest = f64::INFINITY;
 
-        for iteration in 1..=self.iterations {
+        for iteration in 0..self.iterations {
+            if iteration > 0 && iteration % CHECK_EVERY == 0 && largest > VISIBLE_GRADIENT {
+                let loss = mean_loss(&sums, y);
+                check_progress(losses[1], loss)?;
+                losses = [losses[1], loss];
+            }
+
             for ((error, &sum), &y) in errors.iter_mut().zip(&sums).zip(y) {
                 *error = sigmoid(sum) - y;
             }
-            // All gradients use the old thetas, so the thetas are updated
-            // simultaneously.
             let gradient0 = errors.iter().sum::<f64>() / m;
+            largest = gradient0.abs();
             for (gradient, column) in gradients.iter_mut().zip(columns) {
                 let products = errors.iter().zip(&column.values).map(|(e, x)| e * x);
                 *gradient = products.sum::<f64>() / m;
+                largest = largest.max(gradient.abs());
             }
-            let largest = gradients
-                .iter()
-                .fold(gradient0.abs(), |largest, g| largest.max(g.abs()));
             if largest < SMALL_GRADIENT {
-                break;
+                *theta0 = start0;
+                thetas.copy_from_slice(&starts);
+                return Ok(());
             }
 
-            // The loss is slow to calculate, so it is not done in every step.
-            let check = largest > VISIBLE_GRADIENT
-                && (iteration % CHECK_EVERY == 0 || iteration == self.iterations);
-            let before = if check { mean_loss(&sums, y) } else { 0.0 };
-
-            *theta0 -= self.learning_rate * gradient0;
-            for (theta, gradient) in thetas.iter_mut().zip(&gradients) {
-                *theta -= self.learning_rate * gradient;
-            }
-            sums.fill(*theta0);
-            for (theta, column) in thetas.iter().zip(columns) {
-                for (sum, x) in sums.iter_mut().zip(&column.values) {
-                    *sum += theta * x;
-                }
+            // All gradients use the old thetas, so the thetas are updated
+            // simultaneously. `starts` keeps the size of each move for now.
+            let moved0 = start0 - self.learning_rate * gradient0 - *theta0;
+            *theta0 += moved0;
+            let mut uphill = gradient0 * moved0;
+            for ((theta, start), gradient) in thetas.iter_mut().zip(&mut starts).zip(&gradients) {
+                let moved = *start - self.learning_rate * gradient - *theta;
+                *theta += moved;
+                *start = moved;
+                uphill += gradient * moved;
             }
 
-            // With steps that are too large, the thetas jump around the best
-            // ones without going to infinity, and the loss goes up.
-            if check {
-                let after = mean_loss(&sums, y);
-                if after.is_nan() || after >= before {
-                    return Err(Error::Diverged);
-                }
+            let next_speed = if uphill > 0.0 {
+                1.0
+            } else {
+                (1.0 + (1.0 + 4.0 * speed * speed).sqrt()) / 2.0
+            };
+            let momentum = if uphill > 0.0 {
+                0.0
+            } else {
+                (speed - 1.0) / next_speed
+            };
+            speed = next_speed;
+
+            start0 = *theta0 + momentum * moved0;
+            for (theta, start) in thetas.iter().zip(&mut starts) {
+                *start = theta + momentum * *start;
             }
+            add_up(start0, &starts, columns, &mut sums);
         }
+
+        if largest > VISIBLE_GRADIENT && self.iterations > 0 {
+            add_up(*theta0, thetas, columns, &mut sums);
+            check_progress(losses[0], mean_loss(&sums, y))?;
+        }
+        Ok(())
+    }
+}
+
+/// Calculates `theta0 + thetas[0] * x[0] + ...` for each row.
+fn add_up(theta0: f64, thetas: &[f64], columns: &[Standardized], sums: &mut [f64]) {
+    sums.fill(theta0);
+    for (theta, column) in thetas.iter().zip(columns) {
+        for (sum, x) in sums.iter_mut().zip(&column.values) {
+            *sum += theta * x;
+        }
+    }
+}
+
+/// With steps that are too large, the thetas jump around the best ones without
+/// going to infinity, so the loss tells that training does not work.
+fn check_progress(before: f64, after: f64) -> Result<(), Error> {
+    if after.is_nan() || after >= before {
+        Err(Error::Diverged)
+    } else {
         Ok(())
     }
 }
@@ -341,6 +389,17 @@ mod tests {
         // Without stopping, this would take days.
         let model = fit(usize::MAX).unwrap();
         assert_eq!(model, fit(10_000).unwrap());
+    }
+
+    #[test]
+    fn reaches_the_best_model_when_one_answer_is_rare() {
+        // One yes in 50 rows. Without momentum, 10,000 steps are not enough.
+        let x: Vec<[f64; 1]> = (0..500).map(|i| [f64::from(i % 50)]).collect();
+        let y: Vec<f64> = (0..500)
+            .map(|i| f64::from(i % 50 == 49 || i == 120))
+            .collect();
+        let fit = |iterations| Trainer::new().iterations(iterations).fit_logistic(&x, &y);
+        assert_eq!(fit(10_000).unwrap(), fit(usize::MAX).unwrap());
     }
 
     #[test]
