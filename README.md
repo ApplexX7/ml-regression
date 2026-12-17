@@ -25,7 +25,8 @@
 
 ML Regression is a small machine learning project in Rust. Give it examples, such
 as the size and the price of some houses, and it learns how the numbers depend on
-each other. Then it can estimate the price of a house it has never seen.
+each other. Then it can estimate the price of a house it has never seen. It can also
+answer yes or no, such as whether a customer will buy.
 
 There are three ways to use it:
 
@@ -36,12 +37,14 @@ There are three ways to use it:
 - 💻 **[The command line](#the-car-price-example)**, to learn how it works: four small
   example programs
 
-Two models are available, and [more are planned](#to-do):
+Three models are available, and [more are planned](#to-do):
 
 - **Linear regression** predicts a number from one value.
 - **Multiple linear regression** predicts a number from several values.
+- **Logistic regression** predicts yes or no, with a probability. It is in the
+  library, and will come to the app later.
 
-Both are trained with gradient descent. The algorithm is written in this project,
+All are trained with gradient descent. The algorithm is written in this project,
 without another machine learning library, so you can read all of it in
 [`src`](src).
 
@@ -77,9 +80,15 @@ Click a row to open or close it.
 
 - 🦀 [About the library](#the-library)
 - ➕ [Add it to your project](#add-it-to-your-project)
-- ▶️ [Usage](#usage)
-- 📏 [Measure the loss](#measure-the-loss)
+- 🧭 [Choose a model](#choose-a-model)
+- 📈 [Linear regression](#linear-regression)
 - 🔢 [Several inputs](#several-inputs)
+- ✅ [Logistic regression](#logistic-regression)
+- 📏 [Measure a linear model](#measure-a-linear-model)
+- 🎯 [Measure a logistic model](#measure-a-logistic-model)
+- 📉 [See the loss during training](#see-the-loss-during-training)
+- 🎛️ [Change the settings](#change-the-settings)
+- ⚡ [Speed](#speed)
 - 🧩 [Optional features](#optional-features)
 
 </details>
@@ -254,19 +263,22 @@ It works without the internet, and your data stays on your computer. The
 
 ## What you can use it for
 
-Any data where you want to predict a number from other numbers:
+Any data where you want to predict a number, or yes or no, from other numbers:
 
 - **Marketing**: sales from ad budgets
 - **Real estate**: the price of a home from its size and number of rooms
 - **Education**: an exam score from the hours studied
 - **Energy**: the electricity used from the outside temperature
+- **Shops**: whether a customer will buy, from the visits and the time spent
+- **Medicine**: whether a tumor is benign, from its measurements
 
-It has the limits of linear regression:
+It has some limits:
 
-- It predicts numbers, not categories such as yes or no.
+- It answers yes or no, but cannot choose between three or more answers, such as
+  cat, dog or bird.
 - Inputs must be numbers. Text has to be converted first, for example to 0 or 1.
-- It learns straight-line effects only. A low R² score can mean that the real
-  effect is a curve.
+- It learns effects that always go in the same direction. If the real effect goes up
+  and then down, the model is not good. A low R² score can be a sign of that.
 
 [↑ Back to the contents](#contents)
 
@@ -280,7 +292,19 @@ For Rust programs. It has no dependencies by default.
 cargo add ml-regression
 ```
 
-### Usage
+### Choose a model
+
+- **You want a number, from one value**: [linear regression](#linear-regression),
+  with `fit`
+- **You want a number, from several values**:
+  [multiple linear regression](#several-inputs), with `fit_multi`
+- **You want yes or no**: [logistic regression](#logistic-regression), with
+  `fit_logistic`
+
+All of them work in the same way: a `Trainer` learns from your data and returns a
+model, then the model answers for new values.
+
+### Linear regression
 
 ```rust
 use ml_regression::{Error, Trainer};
@@ -297,22 +321,77 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-The settings can be changed. These are the defaults:
-
-```rust
-let trainer = Trainer::new().learning_rate(0.1).iterations(10_000);
-```
-
 - `Trainer::fit(&x, &y)` trains and returns a `Model`
 - `Model::estimate(x)` returns `theta0 + (theta1 * x)`
 - `Model::r_squared(&x, &y)` returns the R² score: 1 is a perfect fit
 - `Model::loss(loss, &x, &y)` returns the errors of the model: 0 is a perfect fit.
-  See [Measure the loss](#measure-the-loss)
+  See [Measure a linear model](#measure-a-linear-model)
 
-Every function, setting and error is described in the
-[API documentation](https://docs.rs/ml-regression).
+### Several inputs
 
-### Measure the loss
+`fit_multi` takes one row of inputs per data point:
+
+```rust
+use ml_regression::{Error, Trainer};
+
+fn main() -> Result<(), Error> {
+    // Money spent on TV and online ads in each campaign.
+    let budgets = [[100.0, 50.0], [200.0, 30.0], [150.0, 80.0], [50.0, 120.0]];
+    let sales = [1550.0, 1750.0, 1850.0, 1750.0];
+
+    let model = Trainer::new().fit_multi(&budgets, &sales)?;
+
+    // Expected sales of a new campaign.
+    println!("{}", model.estimate(&[120.0, 60.0])?);
+    // Extra sales for each 1 spent on TV ads, then on online ads.
+    println!("{:?}", model.thetas);
+    println!("{}", model.r_squared(&budgets, &sales)?);
+    Ok(())
+}
+```
+
+It returns a `MultiModel`, with the same scores as `Model`.
+
+If two inputs are almost proportional to each other, training needs many more
+iterations, and their separate thetas mean little.
+
+### Logistic regression
+
+`fit_logistic` learns to answer yes or no. In the data, an answer is `1` for yes and
+`0` for no. Each row can have one or several inputs:
+
+```rust
+use ml_regression::{Error, Trainer};
+
+fn main() -> Result<(), Error> {
+    // Visits to a shop and minutes spent there, and whether the customer bought.
+    let customers = [[1.0, 3.0], [2.0, 12.0], [3.0, 4.0], [3.0, 15.0], [6.0, 8.0], [7.0, 5.0], [8.0, 10.0]];
+    let bought = [0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+
+    let model = Trainer::new().fit_logistic(&customers, &bought)?;
+
+    // A new customer, with 5 visits and 9 minutes.
+    let customer = [5.0, 9.0];
+    println!("{}", model.predict(&customer)?); // true for yes, false for no
+    println!("{:.0}%", model.probability(&customer)? * 100.0); // the chance of yes
+    Ok(())
+}
+```
+
+What the data needs:
+
+- Only `0` and `1` as answers, and at least one of each
+- At least 2 rows, without empty values
+- Numbers as inputs. A column cannot have the same value in every row
+
+`predict` says yes from a probability of 50% on. For another limit, compare
+`probability` with it.
+
+If an input separates the answers perfectly, such as yes for everybody above 5
+visits, there is no best model: more training only brings the probabilities closer
+to 0% and 100%. The answers are still good, but the thetas mean little.
+
+### Measure a linear model
 
 A loss tells how far the estimates are from the real values. 0 is perfect, and
 lower is better. There are five, and `Rmse` is the default:
@@ -362,41 +441,129 @@ Good to know:
 A `MultiModel` has the same method, with rows of inputs:
 `model.loss(Loss::Mae, &rows, &y)`.
 
-### Several inputs
-
-`fit_multi` takes one row of inputs per data point:
+### Measure a logistic model
 
 ```rust
 use ml_regression::{Error, Trainer};
 
 fn main() -> Result<(), Error> {
-    // Money spent on TV and online ads in each campaign.
-    let budgets = [[100.0, 50.0], [200.0, 30.0], [150.0, 80.0], [50.0, 120.0]];
-    let sales = [1550.0, 1750.0, 1850.0, 1750.0];
+    let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+    let model = Trainer::new().fit_logistic(&visits, &bought)?;
 
-    let model = Trainer::new().fit_multi(&budgets, &sales)?;
+    println!("{}", model.accuracy(&visits, &bought)?);
+    println!("{}", model.log_loss(&visits, &bought)?);
 
-    // Expected sales of a new campaign.
-    println!("{}", model.estimate(&[120.0, 60.0])?);
-    // Extra sales for each 1 spent on TV ads, then on online ads.
-    println!("{:?}", model.thetas);
-    println!("{}", model.r_squared(&budgets, &sales)?);
+    let matrix = model.confusion_matrix(&visits, &bought)?;
+    println!("{} wrong yes, {} missed yes", matrix.false_yes, matrix.false_no);
+    println!("{:?} {:?}", matrix.precision(), matrix.recall());
     Ok(())
 }
 ```
 
-It returns a `MultiModel`, with the same scores as `Model`. With the `csv`
-feature, `read_csv_multi("campaigns.csv", &["tv", "online"], "sales")` reads
-the rows from a file.
+- **Accuracy**: the share of correct answers, from 0 to 1. Be careful if one answer
+  is rare: when 95 of 100 answers are no, a model that always says no has 0.95.
+- **Log loss**: how good the probabilities are. This is what training lowers. 0 is
+  perfect, and always saying 50% gives 0.693. A row costs 0.105 if the model gave
+  90% to the right answer, but 2.303 if it gave 10%: being sure and wrong costs the
+  most.
+- **Confusion matrix**: counts the right yes (`true_yes`), the right no (`true_no`),
+  the wrong yes (`false_yes`) and the missed yes (`false_no`).
+- **Precision**: when the model says yes, how often it is right. Look at it when a
+  wrong yes is costly, such as a good email in the spam folder.
+- **Recall**: how many of the real yes it finds. Look at it when a missed yes is
+  costly, such as an illness.
 
-If two inputs are almost proportional to each other, training needs many more
-iterations, and their separate thetas mean little.
+The five losses for linear regression do not fit here, because they measure the
+distance between two numbers.
+
+### See the loss during training
+
+There are two ways to get the loss of a model. Both give the same model:
+
+- **Only the last one**: train as usual, then ask the model, as above. This is the
+  fastest.
+- **The one of every step**, to see how the model learns: use `fit_with_losses`,
+  `fit_multi_with_losses` or `fit_logistic_with_losses`.
+
+```rust
+use ml_regression::{Error, Trainer};
+
+fn main() -> Result<(), Error> {
+    let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+
+    let (model, losses) = Trainer::new().fit_logistic_with_losses(&visits, &bought)?;
+    for (step, loss) in losses.iter().enumerate() {
+        println!("step {step}: {loss}");
+    }
+    println!("{model:?}");
+    Ok(())
+}
+```
+
+The list starts with the loss before training. It contains the mean squared error
+for linear regression, and the log loss for logistic regression. Linear regression
+takes the same time with it. Logistic regression takes 2 to 3 times longer.
+
+### Change the settings
+
+```rust
+let trainer = Trainer::new()
+    .learning_rate(0.1)
+    .iterations(10_000)
+    .threads(1);
+```
+
+- `learning_rate` is the size of each step. The default is 0.1 for linear
+  regression. Logistic regression calculates the best one from your data, so you
+  usually do not need to set it.
+- `iterations` is the largest number of steps, 10,000 by default. Training stops
+  earlier when the model does not change or get better anymore.
+- `threads` is the number of processor cores for logistic regression. By default, it
+  uses up to 4 if there is a lot of data. The result is the same with any number.
+
+### Speed
+
+The same data on the same computer, compared with
+[scikit-learn](https://scikit-learn.org), the best-known library for Python:
+
+| Model | Data | Rows | Inputs | ml-regression | scikit-learn |
+| --- | --- | --- | --- | --- | --- |
+| Linear | Diabetes patients | 442 | 10 | 0.76 ms | 0.83 ms |
+| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.72 ms |
+| Linear | Made-up | 10,000 | 5 | 0.40 ms | 1.60 ms |
+| Linear | Made-up | 100,000 | 10 | 9.34 ms | 23.69 ms |
+| Logistic | Iris flowers | 100 | 4 | 1.00 ms | 6.91 ms |
+| Logistic | Tumors | 569 | 10 | 30.25 ms | 16.16 ms |
+| Logistic | Made-up | 1,000 | 3 | 0.32 ms | 3.94 ms |
+| Logistic | Made-up | 10,000 | 5 | 3.53 ms | 8.88 ms |
+| Logistic | Made-up | 100,000 | 10 | 30.52 ms | 149.88 ms |
+
+Both give almost the same models. These are the times to train, on a laptop with an
+Intel Core i5-8350U, with scikit-learn 1.10.0. They are different on each computer,
+and on small data, a part of the time of scikit-learn is Python itself.
+
+scikit-learn is faster on the tumors, where the inputs are almost copies of each
+other. It also has many more models and settings. The
+[comparison](comparison/README.md) has all the results, and the program to repeat
+them.
+
+How it is fast:
+
+- Linear regression reads the data once, to make a small summary. The steps then use
+  the summary, so they take the same time for ten rows and for a million.
+- Logistic regression uses momentum: each step also follows the direction of the
+  one before, so it needs far fewer of them. With a lot of data, it uses several
+  processor cores.
 
 ### Optional features
 
-- `csv` reads datasets, and saves and loads trained models. It uses the crate `csv`
-- `plot` draws the data and the regression line as an SVG image. It uses the crate
-  `plotters`
+- `csv` reads datasets, and saves and loads all the models. It uses the crate `csv`.
+  For several inputs, `read_csv_multi("campaigns.csv", &["tv", "online"], "sales")`
+  reads the rows and `y` from a file
+- `plot` draws the data and the line of linear regression as an SVG image. It uses
+  the crate `plotters`
 
 ```sh
 cargo add ml-regression --features csv,plot
@@ -481,9 +648,12 @@ The first build of the app takes a while, because its window library is large.
 ```text
 ml-regression
 ├── src                  The library
-│   ├── lib.rs           Training and prediction with one input
-│   ├── multi.rs         The same with several inputs
+│   ├── lib.rs           The trainer, and the model with one input
+│   ├── multi.rs         The model with several inputs
+│   ├── linear.rs        Gradient descent for these two models
+│   ├── logistic.rs      Logistic regression: the model, its scores and its training
 │   ├── loss.rs          The five losses
+│   ├── math.rs          Fast calculations on long lists of numbers
 │   ├── file.rs          CSV files and saved models
 │   ├── plot.rs          The graph as an SVG image
 │   └── error.rs         What can go wrong
@@ -493,6 +663,7 @@ ml-regression
 │   └── homebrew         The file that installs the app with Homebrew
 ├── car-price            The example for the command line
 │   └── src/bin          train, predict, plot and precision
+├── comparison           Compares the library with scikit-learn
 ├── .github/workflows    The tests and the installers, which GitHub runs
 ├── install.sh           Installs the app on Linux and macOS
 └── Cargo.toml           The version and the dependencies of the library
@@ -571,8 +742,8 @@ project does with your data.
 
 What we plan to add next:
 
-- [ ] Logistic regression, to predict yes or no, such as "will this customer
-  buy?"
+- [ ] Logistic regression in the app
+- [ ] More graphs: the curve of logistic regression, the loss during training, and 3D
 - [ ] A version of the app for the terminal, built with
   [Ratatui](https://ratatui.rs)
 - [ ] Edit the data in a table, inside the app
