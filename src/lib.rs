@@ -52,6 +52,57 @@
 //! # Ok::<(), ml_regression::Error>(())
 //! ```
 //!
+//! # Is the model good?
+//!
+//! A model can be very good on the data it learned from, and bad on new data. This is
+//! called **overfitting**: it learned the accidents of the data by heart, and not only
+//! what is true in general. To find out, keep some rows for a test with [`Split`],
+//! and compare the scores on both parts:
+//!
+//! ```
+//! use ml_regression::{Split, Trainer};
+//!
+//! // The size and the number of rooms of each home, and its price.
+//! let homes = [
+//!     [30.0, 1.0], [42.0, 2.0], [50.0, 2.0], [58.0, 2.0], [65.0, 3.0],
+//!     [71.0, 3.0], [80.0, 3.0], [88.0, 4.0], [95.0, 3.0], [120.0, 5.0],
+//! ];
+//! let prices = [105.0, 148.0, 160.0, 186.0, 215.0, 226.0, 247.0, 285.0, 288.0, 384.0];
+//!
+//! let data = Split::new(&homes, &prices, 0.3)?;
+//! let (model, losses) = Trainer::new().fit_multi_and_test(&data)?;
+//!
+//! println!("training: {}", model.r_squared(&data.train_x, &data.train_y)?);
+//! println!("new data: {}", model.r_squared(&data.test_x, &data.test_y)?);
+//! # assert_eq!(losses.train.len(), losses.test.len());
+//! # Ok::<(), ml_regression::Error>(())
+//! ```
+//!
+//! | Training data | New data | What it means |
+//! | --- | --- | --- |
+//! | Good | Almost as good | The model works |
+//! | Good | Much worse | Overfitting: use more rows or fewer inputs |
+//! | Bad | Bad | Underfitting: the model is too simple for this data, or the inputs do not explain the result |
+//!
+//! For linear regression, compare [`MultiModel::r_squared`] or [`MultiModel::loss`].
+//! For logistic regression, compare [`LogisticModel::accuracy`] or
+//! [`LogisticModel::log_loss`]. With only a few test rows, the scores depend a lot on
+//! which rows these are: try other ones with [`Split::with_seed`].
+//!
+//! Overfitting is rare with many rows and few inputs. It is likely when there are almost
+//! as many inputs as rows.
+//!
+//! With the feature `plot`, three graphs help to see it:
+//!
+//! - `Plot::test_loss_to_svg`: the loss of each step on both parts. If the line of the
+//!   new data goes up again, or ends far above the other one, the model is overfitting.
+//! - `Plot::multi_test_to_svg`: the estimates and the real values, with a color for each
+//!   part. If only the points of the new data are far from the line, the model is
+//!   overfitting. If all of them are, it is underfitting.
+//! - `Plot::effects_to_svg`: how much each input counts, from
+//!   [`MultiModel::input_effects`] or [`LogisticModel::input_effects`]. It shows if the
+//!   model relies on one input only, and which inputs you could leave out.
+//!
 //! # Optional features
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models

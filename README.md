@@ -676,6 +676,7 @@ ml-regression
 │   ├── linear.rs        Gradient descent for these two models
 │   ├── logistic.rs      Logistic regression: the model, its scores and its training
 │   ├── loss.rs          The five losses
+│   ├── split.rs         Training data and test data, to find overfitting
 │   ├── math.rs          Fast calculations on long lists of numbers
 │   ├── file.rs          CSV files and saved models
 │   ├── plot.rs          The graphs as SVG images
