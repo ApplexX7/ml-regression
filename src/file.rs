@@ -1,4 +1,4 @@
-use crate::{Model, MultiModel};
+use crate::{LogisticModel, Model, MultiModel};
 use csv::{ErrorKind, ReaderBuilder, Trim};
 use std::path::Path;
 use std::{fmt, fs, io};
@@ -99,6 +99,43 @@ impl MultiModel {
     pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
         let content = fs::read_to_string(path).map_err(FileError::Io)?;
         match parse_thetas(&content).as_deref() {
+            Some([theta0, thetas @ ..]) if !thetas.is_empty() => Ok(Self {
+                theta0: *theta0,
+                thetas: thetas.to_vec(),
+            }),
+            _ => Err(FileError::InvalidModel),
+        }
+    }
+}
+
+/// Written before the thetas of a logistic model. It is not a number, so the file
+/// cannot be loaded as another kind of model by mistake.
+const LOGISTIC: &str = "logistic";
+
+impl LogisticModel {
+    /// Saves the model in a file, as `logistic,theta0,theta1,...`.
+    ///
+    /// Needs the `csv` feature.
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), FileError> {
+        let mut line = format!("{LOGISTIC},{}", self.theta0);
+        for theta in &self.thetas {
+            line.push_str(&format!(",{theta}"));
+        }
+        line.push('\n');
+        fs::write(path, line).map_err(FileError::Io)
+    }
+
+    /// Loads a model saved with [`LogisticModel::save`].
+    ///
+    /// Needs the `csv` feature.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
+        let content = fs::read_to_string(path).map_err(FileError::Io)?;
+        let thetas = content
+            .trim()
+            .strip_prefix(LOGISTIC)
+            .and_then(|rest| rest.trim_start().strip_prefix(','))
+            .and_then(parse_thetas);
+        match thetas.as_deref() {
             Some([theta0, thetas @ ..]) if !thetas.is_empty() => Ok(Self {
                 theta0: *theta0,
                 thetas: thetas.to_vec(),
@@ -310,6 +347,28 @@ mod tests {
         };
         model.save(&file.0).unwrap();
         assert_eq!(Model::load(&file.0).unwrap(), model);
+    }
+
+    #[test]
+    fn saves_and_loads_a_logistic_model() {
+        let file = TempFile::new("logistic.csv", "");
+        let model = LogisticModel {
+            theta0: -4.077713403,
+            thetas: vec![-0.1 - 0.2, 1e-9],
+        };
+        model.save(&file.0).unwrap();
+        assert_eq!(LogisticModel::load(&file.0).unwrap(), model);
+
+        // One kind of model cannot be loaded as another one.
+        assert!(matches!(
+            MultiModel::load(&file.0),
+            Err(FileError::InvalidModel)
+        ));
+        for content in ["1,2\n", "logistic\n", "logistic,1\n", "logistic,1,x\n", ""] {
+            let file = TempFile::new("not-logistic.csv", content);
+            let result = LogisticModel::load(&file.0);
+            assert!(matches!(result, Err(FileError::InvalidModel)), "{content}");
+        }
     }
 
     #[test]
