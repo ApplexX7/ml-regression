@@ -1,7 +1,7 @@
 //! Gradient descent for linear regression, with one or several inputs.
 
 use crate::math::dot;
-use crate::{LEARNING_RATE, Standardized, Trainer};
+use crate::{LEARNING_RATE, Losses, Standardized, Trainer};
 
 /// How many rows are read at a time. A block of all the inputs fits in the fast
 /// memory of the processor.
@@ -36,6 +36,46 @@ impl Summary {
     }
 }
 
+/// The same for the test data, to calculate only its loss.
+///
+/// Its inputs are scaled like the training data, so their mean is not exactly 0.
+/// `theta0` therefore counts as the theta of an input that is always 1.
+pub(crate) struct TestSummary {
+    inputs: Vec<f64>,
+    with_y: Vec<f64>,
+    y_mean: f64,
+    y_variance: f64,
+}
+
+impl TestSummary {
+    pub(crate) fn new(mut columns: Vec<Standardized>, y: &[f64]) -> Self {
+        let ones = Standardized {
+            values: vec![1.0; y.len()],
+            mean: 0.0,
+            std: 1.0,
+        };
+        columns.insert(0, ones);
+        let summary = Summary::new(&columns, y);
+        Self {
+            inputs: summary.inputs,
+            with_y: summary.with_y,
+            y_mean: summary.y_mean,
+            y_variance: summary.y_variance,
+        }
+    }
+
+    /// The mean squared error for these thetas.
+    fn loss(&self, theta0: f64, thetas: &[f64]) -> f64 {
+        let all: Vec<f64> = [&[theta0 - self.y_mean], thetas].concat();
+        let rows = self.inputs.chunks_exact(all.len());
+        let mut loss = self.y_variance;
+        for ((theta, row), with_y) in all.iter().zip(rows).zip(&self.with_y) {
+            loss += theta * (dot(row, &all) - 2.0 * with_y);
+        }
+        loss.max(0.0)
+    }
+}
+
 /// The mean of `x[i] * x[j]` for each pair of inputs, row by row. For standardized
 /// inputs, this is their correlation.
 pub(crate) fn mean_products(columns: &[Standardized]) -> Vec<f64> {
@@ -61,7 +101,8 @@ pub(crate) fn mean_products(columns: &[Standardized]) -> Vec<f64> {
 
 impl Trainer {
     /// Finds the thetas for standardized inputs. If `losses` is given, it
-    /// receives the mean squared error before training and after each step.
+    /// receives the mean squared error before training and after each step, also on
+    /// the test data if there is some.
     ///
     /// These are the usual steps of gradient descent over the whole dataset:
     ///
@@ -73,7 +114,8 @@ impl Trainer {
         &self,
         columns: &[Standardized],
         y: &[f64],
-        mut losses: Option<&mut Vec<f64>>,
+        test: Option<&TestSummary>,
+        mut losses: Option<&mut Losses>,
     ) -> (f64, Vec<f64>) {
         let learning_rate = self.learning_rate.unwrap_or(LEARNING_RATE);
         let count = columns.len();
@@ -97,7 +139,10 @@ impl Trainer {
                     loss += theta * (gradient - with_y);
                 }
                 // Rounding can put a perfect fit slightly below 0.
-                losses.push(loss.max(0.0));
+                losses.train.push(loss.max(0.0));
+                if let Some(test) = test {
+                    losses.test.push(test.loss(theta0, &thetas));
+                }
             }
             if step == self.iterations {
                 break;

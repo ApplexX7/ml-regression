@@ -1,7 +1,7 @@
 use crate::linear::mean_products;
 use crate::math::{dot, sigmoid_all};
-use crate::multi::{check_rows, standardize_columns, undo_scaling, weighted_sum};
-use crate::{Error, Standardized, Trainer};
+use crate::multi::{check_rows, scale_like, standardize_columns, undo_scaling, weighted_sum};
+use crate::{Error, Losses, Split, Standardized, Trainer};
 use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -199,7 +199,7 @@ impl Trainer {
         x: &[R],
         y: &[f64],
     ) -> Result<LogisticModel, Error> {
-        self.fit_answers(x, y, None)
+        self.fit_answers(x, y, None, None)
     }
 
     /// Like [`Trainer::fit_logistic`], and also returns the log loss during
@@ -231,8 +231,37 @@ impl Trainer {
         x: &[R],
         y: &[f64],
     ) -> Result<(LogisticModel, Vec<f64>), Error> {
-        let mut losses = Vec::new();
-        let model = self.fit_answers(x, y, Some(&mut losses))?;
+        let mut losses = Losses::default();
+        let model = self.fit_answers(x, y, None, Some(&mut losses))?;
+        Ok((model, losses.train))
+    }
+
+    /// Like [`Trainer::fit_logistic`] on the training part of `data`, and also returns
+    /// the log loss of each step on both parts, see [`Losses`].
+    ///
+    /// The training part needs at least one yes and one no. If one of them is rare and
+    /// it fails with [`Error::SingleAnswer`], try [`Split::with_seed`].
+    ///
+    /// ```
+    /// use ml_regression::{Split, Trainer};
+    ///
+    /// let visits = [[1.0], [2.0], [3.0], [3.0], [4.0], [5.0], [6.0], [7.0], [8.0], [9.0]];
+    /// let bought = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0];
+    ///
+    /// let data = Split::new(&visits, &bought, 0.3)?;
+    /// let (model, losses) = Trainer::new().fit_logistic_and_test(&data)?;
+    /// println!("training: {}", model.accuracy(&data.train_x, &data.train_y)?);
+    /// println!("new data: {}", model.accuracy(&data.test_x, &data.test_y)?);
+    /// # assert_eq!(losses.train.len(), losses.test.len());
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_logistic_and_test<R: AsRef<[f64]>>(
+        &self,
+        data: &Split<R>,
+    ) -> Result<(LogisticModel, Losses), Error> {
+        let mut losses = Losses::default();
+        let test = Some((&data.test_x[..], &data.test_y[..]));
+        let model = self.fit_answers(&data.train_x, &data.train_y, test, Some(&mut losses))?;
         Ok((model, losses))
     }
 
@@ -240,7 +269,8 @@ impl Trainer {
         &self,
         x: &[R],
         y: &[f64],
-        losses: Option<&mut Vec<f64>>,
+        test: Option<(&[R], &[f64])>,
+        losses: Option<&mut Losses>,
     ) -> Result<LogisticModel, Error> {
         let inputs = check_rows(x, y)?;
         check_answers(y)?;
@@ -254,12 +284,23 @@ impl Trainer {
             columns: &columns,
             y,
         };
+        let test_columns = match test {
+            Some((x, y)) => {
+                let columns = scale_like(&columns, x, y)?;
+                check_answers(y)?;
+                Some((columns, y))
+            }
+            None => None,
+        };
+        let test = test_columns
+            .as_ref()
+            .map(|(columns, y)| Data { columns, y });
         let threads = self
             .threads
             .map_or_else(|| data.useful_threads(), NonZeroUsize::get)
             .min(data.blocks());
         let mut thetas = data.with_gradient(threads, |gradient| {
-            self.descend_logistic(&data, gradient, losses)
+            self.descend_logistic(&data, gradient, test.as_ref(), losses)
         })?;
         let mut theta0 = thetas.remove(0);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
@@ -275,12 +316,13 @@ impl Trainer {
     /// starts again from zero.
     ///
     /// If `history` is given, it receives the loss before training and after each
-    /// step.
+    /// step, also on the test data if there is some.
     fn descend_logistic(
         &self,
         data: &Data,
         gradient: &mut dyn FnMut(&[f64]) -> Vec<f64>,
-        mut history: Option<&mut Vec<f64>>,
+        test: Option<&Data>,
+        mut history: Option<&mut Losses>,
     ) -> Result<Vec<f64>, Error> {
         let learning_rate = self
             .learning_rate
@@ -293,7 +335,8 @@ impl Trainer {
         let mut losses = [data.loss(&start); 2];
         let mut largest = f64::INFINITY;
         if let Some(history) = &mut history {
-            history.push(losses[0]);
+            history.train.push(losses[0]);
+            history.test.extend(test.map(|test| test.loss(&start)));
         }
 
         for iteration in 0..self.iterations {
@@ -331,7 +374,8 @@ impl Trainer {
                 *start = theta + momentum * *start;
             }
             if let Some(history) = &mut history {
-                history.push(data.loss(&thetas));
+                history.train.push(data.loss(&thetas));
+                history.test.extend(test.map(|test| test.loss(&thetas)));
             }
         }
 

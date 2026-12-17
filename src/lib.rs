@@ -56,7 +56,8 @@
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
 //! - `plot`: draws SVG images with `Plot`: the line of linear regression, the estimates
-//!   with several inputs, the curve of logistic regression, and the loss during training
+//!   with several inputs, the curve of logistic regression, the loss during training, and
+//!   how much each input counts
 
 #![warn(missing_docs)]
 
@@ -70,6 +71,7 @@ mod math;
 mod multi;
 #[cfg(feature = "plot")]
 mod plot;
+mod split;
 
 pub use error::Error;
 #[cfg(feature = "csv")]
@@ -79,6 +81,7 @@ pub use loss::Loss;
 pub use multi::MultiModel;
 #[cfg(feature = "plot")]
 pub use plot::Plot;
+pub use split::{Losses, Split};
 
 use std::num::NonZeroUsize;
 
@@ -246,22 +249,58 @@ impl Trainer {
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn fit_with_losses(&self, x: &[f64], y: &[f64]) -> Result<(Model, Vec<f64>), Error> {
-        let mut losses = Vec::new();
+        let mut losses = Losses::default();
         let model = self.fit_line(x, y, Some(&mut losses))?;
-        Ok((model, losses))
+        Ok((model, losses.train))
     }
 
-    fn fit_line(
-        &self,
-        x: &[f64],
-        y: &[f64],
-        losses: Option<&mut Vec<f64>>,
-    ) -> Result<Model, Error> {
+    /// Like [`Trainer::fit`] on the training part of `data`, and also returns the loss
+    /// of each step on both parts, see [`Losses`].
+    ///
+    /// The model only learns from the training part, so the losses on the test part
+    /// show how good it is on new data.
+    ///
+    /// ```
+    /// use ml_regression::{Split, Trainer};
+    ///
+    /// let sizes = [30.0, 42.0, 50.0, 58.0, 65.0, 71.0, 80.0, 88.0, 95.0, 120.0];
+    /// let prices = [105.0, 140.0, 158.0, 190.0, 201.0, 228.0, 251.0, 270.0, 302.0, 371.0];
+    /// let data = Split::new(&sizes, &prices, 0.3)?;
+    ///
+    /// let (model, losses) = Trainer::new().fit_and_test(&data)?;
+    /// for (step, (train, test)) in losses.train.iter().zip(&losses.test).enumerate() {
+    ///     println!("step {step}: {train} on the training data, {test} on new data");
+    /// }
+    /// # assert_eq!(model, Trainer::new().fit(&data.train_x, &data.train_y)?);
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_and_test(&self, data: &Split<f64>) -> Result<(Model, Losses), Error> {
+        let rows = |x: &[f64]| x.iter().map(|&x| [x]).collect();
+        let result = self.fit_multi_and_test(&Split::<[f64; 1]> {
+            train_x: rows(&data.train_x),
+            train_y: data.train_y.clone(),
+            test_x: rows(&data.test_x),
+            test_y: data.test_y.clone(),
+        });
+        match result {
+            Ok((model, losses)) => Ok((
+                Model {
+                    theta0: model.theta0,
+                    theta1: model.thetas[0],
+                },
+                losses,
+            )),
+            Err(Error::ConstantInput { .. }) => Err(Error::ConstantX),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn fit_line(&self, x: &[f64], y: &[f64], losses: Option<&mut Losses>) -> Result<Model, Error> {
         check_data(x, y)?;
         self.check_learning_rate()?;
 
         let column = standardize(x.to_vec()).ok_or(Error::ConstantX)?;
-        let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, losses);
+        let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, None, losses);
 
         // Undo the scaling:
         // t0 + t1 * (x - mean) / std  ==  (t0 - t1 * mean / std) + (t1 / std) * x

@@ -1,4 +1,5 @@
-use crate::{Error, Loss, Standardized, Trainer, r_squared, standardize};
+use crate::linear::TestSummary;
+use crate::{Error, Loss, Losses, Split, Standardized, Trainer, r_squared, standardize};
 
 /// A model with several inputs:
 /// `y = theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...`
@@ -82,7 +83,7 @@ impl Trainer {
     /// training needs many more iterations, and the thetas of these inputs
     /// mean little on their own.
     pub fn fit_multi<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<MultiModel, Error> {
-        self.fit_rows(x, y, None)
+        self.fit_rows(x, y, None, None)
     }
 
     /// Like [`Trainer::fit_multi`], and also returns the loss during training, see
@@ -92,8 +93,37 @@ impl Trainer {
         x: &[R],
         y: &[f64],
     ) -> Result<(MultiModel, Vec<f64>), Error> {
-        let mut losses = Vec::new();
-        let model = self.fit_rows(x, y, Some(&mut losses))?;
+        let mut losses = Losses::default();
+        let model = self.fit_rows(x, y, None, Some(&mut losses))?;
+        Ok((model, losses.train))
+    }
+
+    /// Like [`Trainer::fit_multi`] on the training part of `data`, and also returns the
+    /// loss of each step on both parts, see [`Trainer::fit_and_test`].
+    ///
+    /// ```
+    /// use ml_regression::{Split, Trainer};
+    ///
+    /// let budgets = [
+    ///     [100.0, 50.0], [200.0, 30.0], [150.0, 80.0], [50.0, 120.0],
+    ///     [80.0, 60.0], [170.0, 90.0], [120.0, 20.0], [60.0, 40.0],
+    /// ];
+    /// let sales = [1540.0, 1770.0, 1830.0, 1760.0, 1530.0, 1980.0, 1450.0, 1390.0];
+    ///
+    /// let data = Split::new(&budgets, &sales, 0.25)?;
+    /// let (model, losses) = Trainer::new().fit_multi_and_test(&data)?;
+    /// println!("training: {}", losses.train[losses.train.len() - 1]);
+    /// println!("new data: {}", losses.test[losses.test.len() - 1]);
+    /// # assert!(model.r_squared(&data.test_x, &data.test_y)? > 0.5);
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_multi_and_test<R: AsRef<[f64]>>(
+        &self,
+        data: &Split<R>,
+    ) -> Result<(MultiModel, Losses), Error> {
+        let mut losses = Losses::default();
+        let test = Some((&data.test_x[..], &data.test_y[..]));
+        let model = self.fit_rows(&data.train_x, &data.train_y, test, Some(&mut losses))?;
         Ok((model, losses))
     }
 
@@ -101,14 +131,19 @@ impl Trainer {
         &self,
         x: &[R],
         y: &[f64],
-        losses: Option<&mut Vec<f64>>,
+        test: Option<(&[R], &[f64])>,
+        losses: Option<&mut Losses>,
     ) -> Result<MultiModel, Error> {
         let inputs = check_rows(x, y)?;
         self.check_learning_rate()?;
 
         let columns = standardize_columns(x, inputs)?;
 
-        let (mut theta0, mut thetas) = self.descend_linear(&columns, y, losses);
+        let test = match test {
+            Some((x, y)) => Some(TestSummary::new(scale_like(&columns, x, y)?, y)),
+            None => None,
+        };
+        let (mut theta0, mut thetas) = self.descend_linear(&columns, y, test.as_ref(), losses);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(MultiModel { theta0, thetas })
     }
@@ -131,6 +166,15 @@ pub(crate) fn standardize_columns<R: AsRef<[f64]>>(
     x: &[R],
     inputs: usize,
 ) -> Result<Vec<Standardized>, Error> {
+    to_columns(x, inputs)
+        .into_iter()
+        .enumerate()
+        .map(|(index, column)| standardize(column).ok_or(Error::ConstantInput { index }))
+        .collect()
+}
+
+/// The values of each input.
+fn to_columns<R: AsRef<[f64]>>(x: &[R], inputs: usize) -> Vec<Vec<f64>> {
     // Row by row, because this is how the data is stored.
     let mut columns = vec![Vec::with_capacity(x.len()); inputs];
     for row in x {
@@ -139,10 +183,29 @@ pub(crate) fn standardize_columns<R: AsRef<[f64]>>(
         }
     }
     columns
-        .into_iter()
-        .enumerate()
-        .map(|(index, column)| standardize(column).ok_or(Error::ConstantInput { index }))
-        .collect()
+}
+
+/// Checks the test data, and gives its inputs the same scale as the training data.
+pub(crate) fn scale_like<R: AsRef<[f64]>>(
+    train: &[Standardized],
+    x: &[R],
+    y: &[f64],
+) -> Result<Vec<Standardized>, Error> {
+    let found = check_rows(x, y)?;
+    if found != train.len() {
+        return Err(Error::InputCountMismatch {
+            expected: train.len(),
+            found,
+        });
+    }
+    let columns = to_columns(x, found).into_iter().zip(train);
+    let scaled = columns.map(|(mut values, &Standardized { mean, std, .. })| {
+        for value in &mut values {
+            *value = (*value - mean) / std;
+        }
+        Standardized { values, mean, std }
+    });
+    Ok(scaled.collect())
 }
 
 /// Converts thetas learned on standardized inputs back to the original units,

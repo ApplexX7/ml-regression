@@ -44,6 +44,9 @@ pub enum Error {
     /// All the answers are the same, so there is nothing to tell apart. Only for
     /// [`LogisticModel`](crate::LogisticModel).
     SingleAnswer,
+    /// The share of rows for the test is not between 0 and 1. Only for
+    /// [`Split`](crate::Split).
+    InvalidTestShare,
     /// The learning rate is not a finite number greater than 0.
     InvalidLearningRate,
     /// The parameters grew to infinity, or got worse instead of better: the
@@ -82,6 +85,10 @@ impl fmt::Display for Error {
             Error::SingleAnswer => write!(
                 f,
                 "all answers are the same, at least one yes (1) and one no (0) are needed"
+            ),
+            Error::InvalidTestShare => write!(
+                f,
+                "the share of rows for the test must be between 0 and 1, such as 0.2"
             ),
             Error::InvalidLearningRate => write!(
                 f,
