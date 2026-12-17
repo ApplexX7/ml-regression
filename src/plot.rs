@@ -26,7 +26,12 @@ type Failure = Box<dyn std::error::Error>;
 /// The range of an axis, and a function that writes its numbers.
 type Axis<'a> = (Range<f64>, &'a dyn Fn(&f64) -> String);
 
-/// Draws data points and the regression line as an SVG image.
+/// Draws graphs as SVG images.
+///
+/// - [`to_svg`](Plot::to_svg): the data and the line of a linear regression
+/// - [`logistic_to_svg`](Plot::logistic_to_svg): the data and the curve of a logistic
+///   regression
+/// - [`loss_to_svg`](Plot::loss_to_svg): how the loss goes down during training
 ///
 /// Needs the `plot` feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

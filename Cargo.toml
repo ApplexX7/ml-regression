@@ -14,7 +14,7 @@ include = ["/src/*.rs", "/README.md", "/LICENSE"]
 all-features = true
 
 [features]
-# Draws the data and the regression line as an SVG image.
+# Draws the data, the models and the loss as SVG images.
 plot = ["dep:plotters"]
 # Reads datasets from CSV files, saves and loads trained models.
 csv = ["dep:csv"]

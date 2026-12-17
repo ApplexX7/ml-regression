@@ -87,6 +87,7 @@ Click a row to open or close it.
 - 📏 [Measure a linear model](#measure-a-linear-model)
 - 🎯 [Measure a logistic model](#measure-a-logistic-model)
 - 📉 [See the loss during training](#see-the-loss-during-training)
+- 🖼️ [Draw graphs](#draw-graphs)
 - 🎛️ [Change the settings](#change-the-settings)
 - ⚡ [Speed](#speed)
 - 🧩 [Optional features](#optional-features)
@@ -515,6 +516,55 @@ The list starts with the loss before training. It contains the mean squared erro
 for linear regression, and the log loss for logistic regression. Linear regression
 takes the same time with it. Logistic regression takes 2 to 3 times longer.
 
+### Draw graphs
+
+With the feature `plot`, `Plot` draws three kinds of graphs. Each one returns the code
+of an SVG image, which you can save in a file or show on a web page:
+
+- `to_svg`: the data and the line of a linear regression
+- `logistic_to_svg`: the data and the S-curve of a logistic regression
+- `loss_to_svg`: how the loss goes down during training
+
+```sh
+cargo add ml-regression --features plot
+```
+
+```rust
+use ml_regression::{Plot, Trainer};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Hours of study, and whether the exam was passed.
+    let hours = [[0.5], [1.0], [1.75], [2.0], [2.75], [3.0], [3.5], [4.0], [4.75], [5.5]];
+    let passed = [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    let (model, losses) = Trainer::new().fit_logistic_with_losses(&hours, &passed)?;
+
+    let curve = Plot::new()
+        .title("Who passes the exam?")
+        .x_label("Hours of study")
+        .logistic_to_svg(&hours, &passed, Some(&model))?;
+    std::fs::write("curve.svg", curve)?;
+
+    let loss = Plot::new()
+        .title("Loss during training")
+        .y_label("Log loss")
+        .loss_to_svg(&losses)?;
+    std::fs::write("loss.svg", loss)?;
+    Ok(())
+}
+```
+
+![The S-curve of a logistic regression, with the data as points at 0% and 100%](.github/images/curve.svg)
+
+The curve is the probability of yes. The points are the data: at 100% for yes, and at
+0% for no. Where the curve crosses the dashed line, the answer of the model changes.
+It needs a model with one input.
+
+![The loss goes down in the first steps, then stays flat](.github/images/loss.svg)
+
+A good training goes down quickly, and then stays flat. If the curve still goes down at
+the end, more iterations or a larger learning rate can help. This graph works for all
+the models, with one or several inputs.
+
 ### Change the settings
 
 ```rust
@@ -571,8 +621,7 @@ How it is fast:
 - `csv` reads datasets, and saves and loads all the models. It uses the crate `csv`.
   For several inputs, `read_csv_multi("campaigns.csv", &["tv", "online"], "sales")`
   reads the rows and `y` from a file
-- `plot` draws the data and the line of linear regression as an SVG image. It uses
-  the crate `plotters`
+- `plot` [draws graphs](#draw-graphs) as SVG images. It uses the crate `plotters`
 
 ```sh
 cargo add ml-regression --features csv,plot
@@ -664,7 +713,7 @@ ml-regression
 │   ├── loss.rs          The five losses
 │   ├── math.rs          Fast calculations on long lists of numbers
 │   ├── file.rs          CSV files and saved models
-│   ├── plot.rs          The graph as an SVG image
+│   ├── plot.rs          The graphs as SVG images
 │   └── error.rs         What can go wrong
 ├── app                  The app, which uses the library
 │   ├── src              The screens, the actions and their tests
@@ -752,7 +801,7 @@ project does with your data.
 What we plan to add next:
 
 - [ ] Logistic regression in the app
-- [ ] More graphs: the curve of logistic regression, the loss during training, and 3D
+- [ ] More graphs for linear regression, and graphs in 3D
 - [ ] A version of the app for the terminal, built with
   [Ratatui](https://ratatui.rs)
 - [ ] Edit the data in a table, inside the app
