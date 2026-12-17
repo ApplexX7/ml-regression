@@ -4,6 +4,7 @@ use crate::{Error, LogisticModel, Model, check_data};
 use plotters::coord::Shift;
 use plotters::coord::types::RangedCoordf64;
 use plotters::prelude::*;
+use plotters::style::text_anchor::{HPos, Pos, VPos};
 use std::ops::Range;
 
 const SIZE: (u32, u32) = (900, 600);
@@ -261,6 +262,95 @@ impl Plot {
         Ok(())
     }
 
+    /// Draws how the loss goes down during training, and returns the SVG code.
+    ///
+    /// `losses` comes from
+    /// [`Trainer::fit_with_losses`](crate::Trainer::fit_with_losses),
+    /// [`Trainer::fit_multi_with_losses`](crate::Trainer::fit_multi_with_losses) or
+    /// [`Trainer::fit_logistic_with_losses`](crate::Trainer::fit_logistic_with_losses):
+    /// the loss before training, then the one after each step. The last one is
+    /// written next to its point.
+    ///
+    /// A good training goes down quickly, and then stays flat. If the curve still goes
+    /// down at the end, more iterations or a larger learning rate can help.
+    ///
+    /// Without names, the axes are called "Step" and "Loss".
+    ///
+    /// ```
+    /// use ml_regression::{Plot, Trainer};
+    ///
+    /// let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    /// let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+    /// let (model, losses) = Trainer::new().fit_logistic_with_losses(&visits, &bought)?;
+    ///
+    /// let svg = Plot::new()
+    ///     .title("Loss during training")
+    ///     .y_label("Log loss")
+    ///     .loss_to_svg(&losses)?;
+    /// // std::fs::write("loss.svg", svg) saves the image.
+    /// # assert!(svg.contains("Loss during training"));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn loss_to_svg(&self, losses: &[f64]) -> Result<String, Error> {
+        if losses.len() < 2 {
+            return Err(Error::NotEnoughData);
+        }
+        if losses.iter().any(|loss| !loss.is_finite()) {
+            return Err(Error::NonFiniteInput);
+        }
+        let mut svg = String::new();
+        self.or_labels("Step", "Loss")
+            .draw_losses(&mut svg, losses)
+            .map_err(|_| Error::Drawing)?;
+        Ok(svg)
+    }
+
+    fn draw_losses(&self, svg: &mut String, losses: &[f64]) -> Result<(), Failure> {
+        let steps = losses.len() - 1;
+        // From 0, because this is the best loss.
+        let y_axis = 0.0..axis(losses.iter().copied().chain([0.0]))?.end;
+        // Some space on the right, for the last point.
+        let x_axis = 0.0..steps as f64 * 1.03;
+        let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
+        let whole = |v: &f64| match v.fract() == 0.0 {
+            true => format!("{v}"),
+            // There is no half step.
+            false => String::new(),
+        };
+        let mut chart = self.chart(
+            &root,
+            (x_axis, &whole),
+            (y_axis.clone(), &|v| match y_axis.end {
+                // Long numbers would cover the name of the axis.
+                1e6..1e9 => tick(v / 1e6, &(0.0..y_axis.end / 1e6)) + "M",
+                _ => tick(*v, &y_axis),
+            }),
+        )?;
+
+        // More points than pixels would only make the file large.
+        let gap = steps.div_ceil(CURVE_PIECES * 2);
+        let last = (steps as f64, losses[steps]);
+        let curve = losses.iter().enumerate().step_by(gap);
+        let curve = curve.map(|(step, &loss)| (step as f64, loss)).chain([last]);
+        chart.draw_series([PathElement::new(
+            curve.collect::<Vec<_>>(),
+            LINE_COLOR.stroke_width(2),
+        )])?;
+        for (radius, color) in [(7, WHITE), (5, LINE_COLOR)] {
+            chart.draw_series([Circle::new(last, radius, color.filled())])?;
+        }
+
+        // The last loss, above its point and not outside of the graph.
+        let style = TextStyle::from(("sans-serif", 14).into_font())
+            .color(&TITLE_COLOR)
+            .pos(Pos::new(HPos::Right, VPos::Bottom));
+        let text = Text::new(short(last.1), (5, -10), style);
+        chart.draw_series([EmptyElement::at(last) + text])?;
+
+        root.present()?;
+        Ok(())
+    }
+
     /// The same plot, with these names for the axes that have none.
     fn or_labels(&self, x: &str, y: &str) -> Self {
         let or = |label: &String, name: &str| match label.is_empty() {
@@ -337,6 +427,24 @@ fn axis(values: impl Iterator<Item = f64>) -> Result<Range<f64>, Error> {
     } else {
         Err(Error::Drawing)
     }
+}
+
+/// A number with about 4 digits that matter, without useless zeros.
+fn short(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let digits = value.abs().log10().floor();
+    if !(-5.0..9.0).contains(&digits) {
+        return format!("{value:.3e}");
+    }
+    let decimals = (3.0 - digits).max(0.0) as usize;
+    let text = format!("{value:.decimals$}");
+    if decimals > 0 {
+        let text = text.trim_end_matches('0').trim_end_matches('.');
+        return text.to_string();
+    }
+    text
 }
 
 /// The text of a number on an axis, with only the decimals that are needed.
@@ -492,6 +600,46 @@ mod tests {
             Error::InvalidAnswer { index: 1 }
         );
         assert_eq!(draw(&one, &[0.0, 1.0], &model(f64::NAN, 1)), Error::Drawing);
+    }
+
+    #[test]
+    fn draws_the_loss_of_each_step() {
+        let svg = Plot::new().loss_to_svg(&[0.693, 0.41, 0.3614]).unwrap();
+        for text in ["Step", "Loss", "0.3614", "#F47230"] {
+            assert!(svg.contains(text), "{text}");
+        }
+        let svg = Plot::new().loss_to_svg(&[5.4e7, 1e7, 34_325.0]).unwrap();
+        assert!(svg.contains("50M") && !svg.contains("50000000"));
+        // A long training does not make a large file.
+        let losses: Vec<f64> = (0..10_001).map(|i| 1e9 / f64::from(i + 1)).collect();
+        let svg = Plot::new().y_label("MSE").loss_to_svg(&losses).unwrap();
+        assert!(svg.contains("MSE") && svg.len() < 30_000, "{}", svg.len());
+        for losses in [vec![0.0, 0.0], vec![1e-9, 1e-12], vec![5.0; 3]] {
+            assert!(Plot::new().loss_to_svg(&losses).is_ok(), "{losses:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_losses_that_cannot_be_drawn() {
+        let draw = |losses: &[f64]| Plot::new().loss_to_svg(losses).unwrap_err();
+        assert_eq!(draw(&[]), Error::NotEnoughData);
+        assert_eq!(draw(&[1.0]), Error::NotEnoughData);
+        assert_eq!(draw(&[1.0, f64::INFINITY]), Error::NonFiniteInput);
+        assert_eq!(draw(&[f64::MAX, 1.0]), Error::Drawing);
+    }
+
+    #[test]
+    fn short_numbers_keep_what_matters() {
+        for (value, text) in [
+            (0.361_42, "0.3614"),
+            (0.000_123_456, "0.0001235"),
+            (184.7919, "184.8"),
+            (2.0, "2"),
+            (34_148.0, "34148"),
+            (1.5e12, "1.500e12"),
+        ] {
+            assert_eq!(short(value), text);
+        }
     }
 
     #[test]
