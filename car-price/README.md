@@ -103,7 +103,7 @@ RMSE is the root mean squared error: the estimates are usually wrong by about
 let rmse = model.loss(Loss::Rmse, &mileages, &prices)?;
 ```
 
-The library has [other losses](../README.md#measure-the-loss) too, such as the
+The library has [other losses](../README.md#measure-a-linear-model) too, such as the
 mean absolute error.
 
 The R² score means that mileage explains about 73% of the differences in price.
@@ -119,7 +119,8 @@ The model is a straight line:
 price = theta0 + (theta1 * mileage)
 ```
 
-Training starts with both thetas at 0 and repeats the same step 10,000 times:
+Training starts with both thetas at 0 and repeats the same step, up to
+10,000 times:
 
 1. Estimate the price of every car with the current thetas.
 2. Compute the error of each estimate: `estimate - price`.
@@ -131,7 +132,11 @@ theta1 -= learning_rate * average(error * mileage)
 ```
 
 Both averages are computed before any theta changes, so the thetas are updated
-at the same time. This is called gradient descent.
+at the same time. This is called gradient descent. It stops earlier if a step does not
+change the thetas anymore.
+
+To be fast, the library does not read every car again in each step: it calculates the
+averages from a small summary of the data, which gives the same result.
 
 Mileages are large numbers, which makes gradient descent unstable. The library
 therefore rescales them during training (mean 0, standard deviation 1), and

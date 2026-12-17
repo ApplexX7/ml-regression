@@ -16,6 +16,9 @@ use std::fmt;
 /// [`Rmse`](Loss::Rmse) is the default, because it is easy to read and is the
 /// lowest for the same model as the one that training looks for.
 ///
+/// These losses are for models that estimate a number. For yes or no, see
+/// [`LogisticModel::log_loss`](crate::LogisticModel::log_loss).
+///
 /// A loss only measures a model. Training always lowers the mean squared
 /// error, whatever the loss you choose here.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

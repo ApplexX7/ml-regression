@@ -32,6 +32,7 @@ The [to-do list](README.md#to-do) in the README has ideas to start with.
 | [`src`](src) | The library, published on crates.io |
 | [`app`](app/README.md) | The window, for people who do not write code |
 | [`car-price`](car-price/README.md) | A complete example of how to use the library |
+| [`comparison`](comparison/README.md) | Compares the speed and the results with scikit-learn |
 | [`install.sh`](install.sh) | Installs the app on Linux and macOS with one command |
 
 ### Checks
@@ -83,6 +84,8 @@ has something new.
 - The regression is written in this project. Please do not replace it with
   another library.
 - Every public function needs documentation.
+- A change must not make training slower. The [comparison](comparison/README.md)
+  measures it.
 - Make one commit per change. Start with a short title, then explain what you
   did and why.
 

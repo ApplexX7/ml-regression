@@ -3,9 +3,9 @@ name = "ml-regression"
 version.workspace = true
 edition = "2024"
 license = "MIT"
-description = "Linear regression with one or several inputs, trained with gradient descent, with optional CSV files and SVG plots"
+description = "Fast linear and logistic regression with one or several inputs, trained with gradient descent, with optional CSV files and SVG plots"
 repository = "https://github.com/ApplexX7/ml-regression"
-keywords = ["linear-regression", "gradient-descent", "machine-learning", "statistics"]
+keywords = ["linear-regression", "logistic-regression", "gradient-descent", "machine-learning", "statistics"]
 categories = ["mathematics", "science"]
 # Only the library is published, not the car-price programs.
 include = ["/src/*.rs", "/README.md", "/LICENSE"]
