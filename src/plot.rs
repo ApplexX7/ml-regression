@@ -1,4 +1,6 @@
-use crate::{Error, Model, check_data};
+use crate::logistic::check_answers;
+use crate::multi::check_rows;
+use crate::{Error, LogisticModel, Model, check_data};
 use plotters::coord::Shift;
 use plotters::coord::types::RangedCoordf64;
 use plotters::prelude::*;
@@ -10,6 +12,12 @@ const LINE_COLOR: RGBColor = RGBColor(244, 114, 48);
 const TITLE_COLOR: RGBColor = RGBColor(25, 25, 25);
 const TEXT_COLOR: RGBColor = RGBColor(102, 102, 102);
 const GRID_COLOR: RGBColor = RGBColor(230, 230, 230);
+/// How many straight pieces make a curve. Each one is about 2 pixels wide.
+const CURVE_PIECES: usize = 400;
+/// How many dashes make the line of 50%.
+const DASHES: usize = 80;
+/// The points of logistic regression are half transparent.
+const DATA_STYLE: RGBAColor = RGBAColor(POINT_COLOR.0, POINT_COLOR.1, POINT_COLOR.2, 0.5);
 
 type Canvas<'a> = DrawingArea<SVGBackend<'a>, Shift>;
 type Chart<'a> = ChartContext<'a, SVGBackend<'a>, Cartesian2d<RangedCoordf64, RangedCoordf64>>;
@@ -133,6 +141,137 @@ impl Plot {
 
         root.present()?;
         Ok(())
+    }
+
+    /// Draws the curve of a logistic regression with one input, and returns the SVG
+    /// code.
+    ///
+    /// The curve is the probability of yes, and has the shape of an S. The points are
+    /// the data: at 100% if the answer is yes, and at 0% if it is no. Where the curve
+    /// crosses the dashed line of 50%, the answer of the model changes. Without a
+    /// model, only the points are drawn.
+    ///
+    /// `x` and `y` are the same as for
+    /// [`Trainer::fit_logistic`](crate::Trainer::fit_logistic). It fails with
+    /// [`Error::InputCountMismatch`] if there are several inputs, because they do not
+    /// fit on one axis.
+    ///
+    /// Without a name, the vertical axis is called "Probability of yes".
+    ///
+    /// ```
+    /// use ml_regression::{Plot, Trainer};
+    ///
+    /// let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    /// let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+    /// let model = Trainer::new().fit_logistic(&visits, &bought)?;
+    ///
+    /// let svg = Plot::new()
+    ///     .title("Will the customer buy?")
+    ///     .x_label("Visits")
+    ///     .logistic_to_svg(&visits, &bought, Some(&model))?;
+    /// // std::fs::write("curve.svg", svg) saves the image.
+    /// # assert!(svg.contains("Will the customer buy?"));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn logistic_to_svg<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+        model: Option<&LogisticModel>,
+    ) -> Result<String, Error> {
+        let inputs = check_rows(x, y)?;
+        check_answers(y)?;
+        for found in [inputs, model.map_or(1, |model| model.thetas.len())] {
+            if found != 1 {
+                return Err(Error::InputCountMismatch { expected: 1, found });
+            }
+        }
+        let x: Vec<f64> = x.iter().map(|row| row.as_ref()[0]).collect();
+        let mut svg = String::new();
+        self.or_labels("", "Probability of yes")
+            .draw_logistic(&mut svg, &x, y, model)
+            .map_err(|_| Error::Drawing)?;
+        Ok(svg)
+    }
+
+    fn draw_logistic(
+        &self,
+        svg: &mut String,
+        x: &[f64],
+        y: &[f64],
+        model: Option<&LogisticModel>,
+    ) -> Result<(), Failure> {
+        let x_axis = axis(x.iter().copied())?;
+        let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
+        let mut chart = self.chart(
+            &root,
+            (x_axis.clone(), &|v| tick(*v, &x_axis)),
+            (-0.05..1.05, &|v| format!("{:.0}%", v * 100.0)),
+        )?;
+
+        // Many rows can have the same place, because there are only two heights. So the
+        // points let the others show through.
+        let points = x.iter().zip(y);
+        chart.draw_series(points.map(|(&x, &y)| Circle::new((x, y), 5, DATA_STYLE.filled())))?;
+
+        if let Some(model) = model {
+            let width = x_axis.end - x_axis.start;
+            let at =
+                |piece: usize, pieces: usize| x_axis.start + width * piece as f64 / pieces as f64;
+            let dashes = (0..DASHES).map(|dash| {
+                let ends = [at(dash * 5, DASHES * 5), at(dash * 5 + 3, DASHES * 5)];
+                PathElement::new(ends.map(|x| (x, 0.5)), TEXT_COLOR.stroke_width(1))
+            });
+            let limit = chart.draw_series(dashes)?;
+
+            let curve = (0..=CURVE_PIECES)
+                .map(|piece| {
+                    let x = at(piece, CURVE_PIECES);
+                    let probability = model.probability(&[x])?;
+                    if probability.is_finite() {
+                        Ok((x, probability))
+                    } else {
+                        Err(Error::Drawing)
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            limit.label("Limit of 50%").legend(|(x, y)| {
+                let dash = |start| {
+                    PathElement::new([(start, 0), (start + 5, 0)], TEXT_COLOR.stroke_width(1))
+                };
+                EmptyElement::at((x, y)) + dash(0) + dash(15)
+            });
+            chart
+                .draw_series([PathElement::new(curve, LINE_COLOR.stroke_width(2))])?
+                .label("Probability of yes")
+                .legend(|(x, y)| {
+                    PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2))
+                });
+            // Draws nothing more: it only adds the points to the legend.
+            chart
+                .draw_series(std::iter::empty::<Circle<(f64, f64), i32>>())?
+                .label("Data")
+                .legend(|(x, y)| Circle::new((x + 10, y), 5, DATA_STYLE.filled()));
+            // Below the points at 100%, on the side where the curve is at 0%.
+            let left = if model.thetas[0] < 0.0 { 600 } else { 10 };
+            legend(&mut chart, SeriesLabelPosition::Coordinate(left, 60))?;
+        }
+
+        root.present()?;
+        Ok(())
+    }
+
+    /// The same plot, with these names for the axes that have none.
+    fn or_labels(&self, x: &str, y: &str) -> Self {
+        let or = |label: &String, name: &str| match label.is_empty() {
+            true => name.to_string(),
+            false => label.clone(),
+        };
+        Self {
+            title: self.title.clone(),
+            x_label: or(&self.x_label, x),
+            y_label: or(&self.y_label, y),
+        }
     }
 
     /// Draws the title, the axes and the grid.
@@ -294,6 +433,65 @@ mod tests {
         );
         let huge = [f64::MIN, f64::MAX];
         assert_eq!(Plot::new().to_svg(&huge, &huge, None), Err(Error::Drawing));
+    }
+
+    const VISITS: [[f64; 1]; 6] = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    const BOUGHT: [f64; 6] = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+
+    #[test]
+    fn draws_the_curve_of_logistic_regression() {
+        let model = LogisticModel {
+            theta0: -4.0,
+            thetas: vec![1.0],
+        };
+        let plot = Plot::new().x_label("Visits");
+        let svg = plot
+            .logistic_to_svg(&VISITS, &BOUGHT, Some(&model))
+            .unwrap();
+        // Six points, and one in the legend.
+        assert_eq!(count_points(&svg), 7);
+        for text in [
+            "Visits",
+            "Probability of yes",
+            "Limit of 50%",
+            "100%",
+            "#F47230",
+        ] {
+            assert!(svg.contains(text), "{text}");
+        }
+        let without = plot.logistic_to_svg(&VISITS, &BOUGHT, None).unwrap();
+        assert_eq!(count_points(&without), 6);
+        assert!(!without.contains("#F47230") && !without.contains("Limit"));
+        // A name from the user replaces the default one.
+        let named = plot
+            .y_label("Chance")
+            .logistic_to_svg(&VISITS, &BOUGHT, None);
+        let named = named.unwrap();
+        assert!(named.contains("Chance") && !named.contains("Probability of yes"));
+    }
+
+    #[test]
+    fn rejects_a_curve_that_cannot_be_drawn() {
+        let model = |theta0, inputs| LogisticModel {
+            theta0,
+            thetas: vec![1.0; inputs],
+        };
+        let draw = |x: &[Vec<f64>], y: &[f64], model: &LogisticModel| {
+            Plot::new().logistic_to_svg(x, y, Some(model)).unwrap_err()
+        };
+        let mismatch = Error::InputCountMismatch {
+            expected: 1,
+            found: 2,
+        };
+        let one = [vec![1.0], vec![2.0]];
+        let two = [vec![1.0, 2.0], vec![2.0, 1.0]];
+        assert_eq!(draw(&two, &[0.0, 1.0], &model(0.0, 2)), mismatch);
+        assert_eq!(draw(&one, &[0.0, 1.0], &model(0.0, 2)), mismatch);
+        assert_eq!(
+            draw(&one, &[0.0, 3.0], &model(0.0, 1)),
+            Error::InvalidAnswer { index: 1 }
+        );
+        assert_eq!(draw(&one, &[0.0, 1.0], &model(f64::NAN, 1)), Error::Drawing);
     }
 
     #[test]

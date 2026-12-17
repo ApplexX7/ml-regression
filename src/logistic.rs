@@ -508,7 +508,7 @@ fn check_progress(before: f64, after: f64) -> Result<(), Error> {
 }
 
 /// Checks that each answer is 0 or 1.
-fn check_answers(y: &[f64]) -> Result<(), Error> {
+pub(crate) fn check_answers(y: &[f64]) -> Result<(), Error> {
     match y.iter().position(|&v| v != 0.0 && v != 1.0) {
         Some(index) => Err(Error::InvalidAnswer { index }),
         None => Ok(()),
