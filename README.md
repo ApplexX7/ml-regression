@@ -765,10 +765,12 @@ project does with your data.
 
 What we plan to add next:
 
-- [ ] Logistic regression in the app
-- [ ] More graphs for linear regression, and graphs in 3D
+- [ ] Logistic regression and the new graphs in the app
+- [ ] More graphs for all the machine learning models, and graphs in 3D
 - [ ] A version of the app for the terminal, built with
   [Ratatui](https://ratatui.rs)
+- [ ] A command-line toolkit: one command to train a model on your data, predict,
+  measure the model and draw its graphs, without writing code
 - [ ] Edit the data in a table, inside the app
 - [ ] More machine learning models
 
