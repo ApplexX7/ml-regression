@@ -205,7 +205,8 @@ impl Trainer {
     /// If an input separates the answers perfectly, such as yes for everybody
     /// above 5 visits and no for the others, there is no best model: the
     /// probabilities get closer to 0 and 1 with every iteration. The answers are
-    /// still correct, but the size of the thetas means little.
+    /// still correct, but the size of the thetas means little. With a small
+    /// [`Trainer::regularization`], there is a best model again.
     pub fn fit_logistic<R: AsRef<[f64]>>(
         &self,
         x: &[R],
@@ -289,7 +290,7 @@ impl Trainer {
         if y.iter().all(|&v| v == y[0]) {
             return Err(Error::SingleAnswer);
         }
-        self.check_learning_rate()?;
+        self.check_settings()?;
         let columns = standardize_columns(x, inputs)?;
 
         let data = Data {
@@ -338,7 +339,12 @@ impl Trainer {
     ) -> Result<Vec<f64>, Error> {
         let learning_rate = self
             .learning_rate
-            .unwrap_or_else(|| data.safe_learning_rate());
+            .unwrap_or_else(|| data.safe_learning_rate(self.regularization));
+        // What training lowers: the loss, and the regularization.
+        let goal = |thetas: &[f64]| {
+            let squares: f64 = thetas[1..].iter().map(|theta| theta * theta).sum();
+            data.loss(thetas) + self.regularization * squares / 2.0
+        };
         let mut thetas = vec![0.0; data.columns.len() + 1];
         // The place where the next step starts: the thetas plus the momentum.
         let mut start = thetas.clone();
@@ -352,13 +358,16 @@ impl Trainer {
         }
 
         for iteration in 0..self.iterations {
-            let gradient = gradient(&start);
+            let mut gradient = gradient(&start);
+            for (gradient, theta) in gradient.iter_mut().zip(&start).skip(1) {
+                *gradient += self.regularization * theta;
+            }
             largest = gradient.iter().fold(0.0, |max, g| g.abs().max(max));
             if largest < SMALL_GRADIENT {
                 return Ok(start);
             }
             if iteration > 0 && iteration % CHECK_EVERY == 0 && largest > VISIBLE_GRADIENT {
-                let loss = data.loss(&start);
+                let loss = goal(&start);
                 check_progress(losses[1], loss)?;
                 losses = [losses[1], loss];
             }
@@ -392,7 +401,7 @@ impl Trainer {
         }
 
         if largest > VISIBLE_GRADIENT && self.iterations > 0 {
-            check_progress(losses[0], data.loss(&thetas))?;
+            check_progress(losses[0], goal(&thetas))?;
         }
         Ok(thetas)
     }
@@ -518,13 +527,14 @@ impl Data<'_> {
     ///
     /// The slope of the sigmoid is at most 1/4. So the gradient changes the most
     /// along the direction in which the inputs vary the most, and not faster than
-    /// a quarter of the largest row sum of their correlations.
-    fn safe_learning_rate(&self) -> f64 {
+    /// a quarter of the largest row sum of their correlations. The regularization adds
+    /// its own strength.
+    fn safe_learning_rate(&self, regularization: f64) -> f64 {
         let largest = mean_products(self.columns)
             .chunks_exact(self.columns.len())
             .map(|row| row.iter().map(|value| value.abs()).sum())
             .fold(1.0, f64::max);
-        4.0 / largest
+        4.0 / (largest + 4.0 * regularization)
     }
 
     fn blocks(&self) -> usize {
@@ -712,6 +722,39 @@ mod tests {
         let model = Trainer::new().fit_logistic(&x, &y).unwrap();
         assert_eq!(model.accuracy(&x, &y), Ok(1.0));
         assert!(close(model.probability(&[5.0]).unwrap(), 0.5, 1e-6));
+    }
+
+    #[test]
+    fn regularization_finds_the_best_thetas() {
+        let x = HOURS.map(|v| [v, (v * 7.0).sin()]);
+        // Also for data that is perfectly separated, where the thetas would never stop
+        // growing.
+        let separated = HOURS.map(|v| f64::from(v > 2.6));
+        for (y, strength) in [
+            (PASSED, 0.01),
+            (PASSED, 1.0),
+            (separated, 0.1),
+            (PASSED, 1e4),
+        ] {
+            let fit = |iterations| {
+                let trainer = Trainer::new().regularization(strength);
+                trainer.iterations(iterations).fit_logistic(&x, &y).unwrap()
+            };
+            let model = fit(10_000);
+            assert_eq!(model, fit(usize::MAX), "{strength}");
+
+            // At the best place, the loss and the regularization pull equally.
+            let columns = standardize_columns(&x, 2).unwrap();
+            for (input, column) in columns.iter().enumerate() {
+                let rows = x.iter().zip(&y).zip(&column.values);
+                let pull = rows.map(|((x, y), z)| (model.probability(x).unwrap() - y) * z);
+                let pull = pull.sum::<f64>() / 20.0;
+                let theta = model.thetas[input] * column.std;
+                assert!(close(pull, -strength * theta, 1e-7), "{strength}: {pull}");
+            }
+            let plain = Trainer::new().fit_logistic(&x, &y).unwrap();
+            assert!(model.thetas[0].abs() < plain.thetas[0].abs());
+        }
     }
 
     #[test]

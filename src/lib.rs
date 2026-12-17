@@ -81,7 +81,7 @@
 //! | Training data | New data | What it means |
 //! | --- | --- | --- |
 //! | Good | Almost as good | The model works |
-//! | Good | Much worse | Overfitting: use more rows or fewer inputs |
+//! | Good | Much worse | Overfitting: use more rows, fewer inputs or [regularization](Trainer::regularization) |
 //! | Bad | Bad | Underfitting: the model is too simple for this data, or the inputs do not explain the result |
 //!
 //! For linear regression, compare [`MultiModel::r_squared`] or [`MultiModel::loss`].
@@ -208,6 +208,7 @@ pub struct Trainer {
     /// `None` until the user chooses one.
     learning_rate: Option<f64>,
     iterations: usize,
+    regularization: f64,
     /// `None` to choose it from the size of the data.
     threads: Option<NonZeroUsize>,
 }
@@ -216,12 +217,13 @@ pub struct Trainer {
 const LEARNING_RATE: f64 = 0.1;
 
 impl Default for Trainer {
-    /// 10,000 iterations, and the default learning rate of each model, see
-    /// [`Trainer::learning_rate`].
+    /// 10,000 iterations, no regularization, and the default learning rate of each
+    /// model, see [`Trainer::learning_rate`].
     fn default() -> Self {
         Self {
             learning_rate: None,
             iterations: 10_000,
+            regularization: 0.0,
             threads: None,
         }
     }
@@ -249,6 +251,61 @@ impl Trainer {
     /// Sets how many steps are made. With 0 the model stays untrained.
     pub fn iterations(mut self, iterations: usize) -> Self {
         self.iterations = iterations;
+        self
+    }
+
+    /// Sets how strongly the model is kept simple, against
+    /// [overfitting](crate#is-the-model-good). The default is 0, which does nothing.
+    ///
+    /// With few rows and many inputs, a model can give large thetas to inputs that only
+    /// matter by accident. Regularization pulls the thetas towards 0, so an input only
+    /// keeps a large one if it really helps. The model gets a bit worse on the training
+    /// data, and often much better on new data. This kind is called L2, or ridge
+    /// regression.
+    ///
+    /// Usual values are from 0.01 to 10. The best one depends on the data: try some, and
+    /// keep the one with the best score on new data. If it is too strong, all the
+    /// estimates get close to the mean.
+    ///
+    /// ```
+    /// use ml_regression::{Split, Trainer};
+    ///
+    /// // 12 rows with 6 inputs: easy to learn by heart.
+    /// let x: Vec<Vec<f64>> = (1..=12)
+    ///     .map(|row| (1..=6).map(|input| f64::from(row * row * input % 17)).collect())
+    ///     .collect();
+    /// let y = [12.0, 31.0, 48.0, 5.0, 39.0, 11.0, 70.0, 52.0, 66.0, 81.0, 20.0, 43.0];
+    /// let data = Split::new(&x, &y, 0.3)?;
+    ///
+    /// for strength in [0.0, 0.01, 0.1, 1.0, 10.0] {
+    ///     let trainer = Trainer::new().regularization(strength);
+    ///     let model = trainer.fit_multi(&data.train_x, &data.train_y)?;
+    ///     let score = model.r_squared(&data.test_x, &data.test_y)?;
+    ///     println!("{strength}: {score}");
+    /// }
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    ///
+    /// Choosing the strength with the test rows makes their score look a bit too good.
+    /// For an honest score at the end, keep some other rows that you use only once.
+    ///
+    /// It works for all the models, and the units of the inputs do not matter. `theta0`
+    /// is not changed by it directly. The losses of the training do not include it, so
+    /// they can be compared with the ones of a model without regularization.
+    ///
+    /// Training lowers these numbers, where the thetas are the ones of the standardized
+    /// inputs:
+    ///
+    /// ```text
+    /// linear:   mean squared error + regularization * sum(theta²)
+    /// logistic: log loss           + regularization * sum(theta²) / 2
+    /// ```
+    ///
+    /// With `m` rows, this is the same as `alpha = regularization * m` for `Ridge` and
+    /// `C = 1 / (regularization * m)` for `LogisticRegression` in scikit-learn, with
+    /// standardized inputs.
+    pub fn regularization(mut self, regularization: f64) -> Self {
+        self.regularization = regularization;
         self
     }
 
@@ -348,7 +405,7 @@ impl Trainer {
 
     fn fit_line(&self, x: &[f64], y: &[f64], losses: Option<&mut Losses>) -> Result<Model, Error> {
         check_data(x, y)?;
-        self.check_learning_rate()?;
+        self.check_settings()?;
 
         let column = standardize(x.to_vec()).ok_or(Error::ConstantX)?;
         let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, None, losses);
@@ -363,13 +420,15 @@ impl Trainer {
         Ok(Model { theta0, theta1 })
     }
 
-    fn check_learning_rate(&self) -> Result<(), Error> {
+    fn check_settings(&self) -> Result<(), Error> {
         let learning_rate = self.learning_rate.unwrap_or(LEARNING_RATE);
-        if learning_rate.is_finite() && learning_rate > 0.0 {
-            Ok(())
-        } else {
-            Err(Error::InvalidLearningRate)
+        if !learning_rate.is_finite() || learning_rate <= 0.0 {
+            return Err(Error::InvalidLearningRate);
         }
+        if !self.regularization.is_finite() || self.regularization < 0.0 {
+            return Err(Error::InvalidRegularization);
+        }
+        Ok(())
     }
 }
 
@@ -485,6 +544,24 @@ mod tests {
                 train(&[1.0, 2.0], &[1.0, 2.0], rate, 10),
                 Err(Error::InvalidLearningRate)
             );
+        }
+    }
+
+    #[test]
+    fn regularization_makes_the_slope_smaller() {
+        let (x, y) = ([1.0, 2.0, 4.0, 7.0], [3.0, 4.0, 9.0, 12.0]);
+        let plain = Trainer::new().fit(&x, &y).unwrap();
+        for strength in [0.0, 0.1, 1.0, 50.0, 1e6] {
+            let model = Trainer::new().regularization(strength).fit(&x, &y).unwrap();
+            // With one input, the best slope has this formula.
+            let expected = plain.theta1 / (1.0 + strength);
+            assert!((model.theta1 / expected - 1.0).abs() < 1e-9, "{strength}");
+            // The mean of the estimates stays the mean of y.
+            assert!((model.estimate(3.5) - 7.0).abs() < 1e-9, "{strength}");
+        }
+        for wrong in [-0.1, f64::NAN, f64::INFINITY] {
+            let trainer = Trainer::new().regularization(wrong);
+            assert_eq!(trainer.fit(&x, &y), Err(Error::InvalidRegularization));
         }
     }
 

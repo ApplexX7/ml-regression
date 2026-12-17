@@ -99,7 +99,8 @@ impl<X: Clone> Split<X> {
 /// - **Both go down and end close to each other**: the model is as good on new data as
 ///   on the training data.
 /// - **`train` goes down, but `test` goes up again or stays much higher**: the model is
-///   overfitting. More rows or fewer inputs can help.
+///   overfitting. More rows, fewer inputs or
+///   [`Trainer::regularization`](crate::Trainer::regularization) can help.
 /// - **Both stay high**: the model is too simple for this data, or the inputs do not
 ///   explain the result.
 ///
@@ -236,6 +237,24 @@ mod tests {
         // Many rows and few inputs.
         let (train, test, _) = last(noisy(2000, 2));
         assert!(test < 1.2 * train, "{train} {test}");
+    }
+
+    #[test]
+    fn regularization_helps_against_overfitting() {
+        let score = |strength: f64| {
+            let (x, y) = noisy(30, 15);
+            let data = Split::new(&x, &y, 0.3).unwrap();
+            let trainer = Trainer::new().regularization(strength);
+            let model = trainer.fit_multi(&data.train_x, &data.train_y).unwrap();
+            let loss = |x: &[Vec<f64>], y: &[f64]| model.mean_squared_error(x, y).unwrap();
+            (
+                loss(&data.train_x, &data.train_y),
+                loss(&data.test_x, &data.test_y),
+            )
+        };
+        let (plain, regular) = (score(0.0), score(0.5));
+        assert!(regular.0 > plain.0, "{plain:?} {regular:?}");
+        assert!(regular.1 < 0.7 * plain.1, "{plain:?} {regular:?}");
     }
 
     #[test]

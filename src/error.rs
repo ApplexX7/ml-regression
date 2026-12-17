@@ -49,6 +49,8 @@ pub enum Error {
     InvalidTestShare,
     /// The learning rate is not a finite number greater than 0.
     InvalidLearningRate,
+    /// The regularization is not a finite number, or is below 0.
+    InvalidRegularization,
     /// The parameters grew to infinity, or got worse instead of better: the
     /// learning rate is too high.
     Diverged,
@@ -93,6 +95,10 @@ impl fmt::Display for Error {
             Error::InvalidLearningRate => write!(
                 f,
                 "the learning rate must be a finite number greater than 0"
+            ),
+            Error::InvalidRegularization => write!(
+                f,
+                "the regularization must be 0 or a finite number greater than 0"
             ),
             #[cfg(feature = "plot")]
             Error::Drawing => write!(f, "the graph could not be drawn"),

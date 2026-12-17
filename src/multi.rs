@@ -108,7 +108,7 @@ impl Trainer {
     /// If two inputs are almost proportional to each other, such as a distance
     /// in km and in miles, their separate effects are hard to tell apart:
     /// training needs many more iterations, and the thetas of these inputs
-    /// mean little on their own.
+    /// mean little on their own. A small [`Trainer::regularization`] helps.
     pub fn fit_multi<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<MultiModel, Error> {
         self.fit_rows(x, y, None, None)
     }
@@ -162,7 +162,7 @@ impl Trainer {
         losses: Option<&mut Losses>,
     ) -> Result<MultiModel, Error> {
         let inputs = check_rows(x, y)?;
-        self.check_learning_rate()?;
+        self.check_settings()?;
 
         let columns = standardize_columns(x, inputs)?;
 
