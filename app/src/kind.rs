@@ -60,7 +60,8 @@ impl ModelKind {
                  3, 15, yes\n\
                  6, 8, yes\n\
                  7, 5, no\n\
-                 8, 10, yes"
+                 8, 10, yes\n\
+                 9, 11, no"
             }
         }
     }

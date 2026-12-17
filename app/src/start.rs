@@ -117,9 +117,14 @@ fn paste(ui: &mut Ui, state: &mut State) {
         state.kind.example()
     );
     let has_text = !state.pasted.trim().is_empty();
-    if theme::main_button(ui, has_text, "Use this data") {
-        state.use_pasted();
-    }
+    ui.horizontal(|ui| {
+        if theme::main_button(ui, has_text, "Use this data") {
+            state.use_pasted();
+        }
+        if theme::choice(ui, false, "Try this example") {
+            state.use_example();
+        }
+    });
     ui.add_space(4.0);
     ScrollArea::vertical()
         .id_salt("pasted")

@@ -294,6 +294,12 @@ impl State {
         }
     }
 
+    /// Uses the example of the chosen model. It is not a file of the user, so it is not
+    /// remembered, and the text in the field stays.
+    pub fn use_example(&mut self) {
+        self.load(self.kind.example(), "the example");
+    }
+
     /// Starts or stops to remember files.
     pub fn remember_files(&mut self, remember: bool) {
         if self.settings.remember_files && !remember {
@@ -1548,13 +1554,18 @@ mod tests {
         for (kind, inputs) in ModelKind::ALL.into_iter().zip([1, 3, 2]) {
             let mut state = State::empty();
             state.kind = kind;
-            state.pasted = kind.example().to_string();
-            state.use_pasted();
+            state.pasted = "my own text".to_string();
+            state.use_example();
+            assert_eq!(state.pasted, "my own text");
+            assert!(state.settings.recent.is_empty());
             assert_eq!(state.columns_problem(), None);
             state.use_columns();
             train(&mut state);
             assert!(state.model.is_some(), "{}", state.message.text);
             assert_eq!(state.x_columns.len(), inputs);
+            // A perfect score would not show what a normal result looks like.
+            let score = state.scores()[0].unwrap();
+            assert!((0.6..0.9999).contains(&score), "{kind:?}: {score}");
         }
     }
 

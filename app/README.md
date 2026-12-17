@@ -44,6 +44,8 @@ data. Both work the same way.
 - **Pasted data**: type it, or copy it from another program, such as cells from
   a spreadsheet.
 
+No data yet? Press Try this example to see how the model works.
+
 The data needs at least 2 rows. The columns depend on the model, and the app shows
 an example for each one:
 
