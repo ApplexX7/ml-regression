@@ -82,12 +82,33 @@ impl Trainer {
     /// training needs many more iterations, and the thetas of these inputs
     /// mean little on their own.
     pub fn fit_multi<R: AsRef<[f64]>>(&self, x: &[R], y: &[f64]) -> Result<MultiModel, Error> {
+        self.fit_rows(x, y, None)
+    }
+
+    /// Like [`Trainer::fit_multi`], and also returns the loss during training, see
+    /// [`Trainer::fit_with_losses`].
+    pub fn fit_multi_with_losses<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+    ) -> Result<(MultiModel, Vec<f64>), Error> {
+        let mut losses = Vec::new();
+        let model = self.fit_rows(x, y, Some(&mut losses))?;
+        Ok((model, losses))
+    }
+
+    fn fit_rows<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+        losses: Option<&mut Vec<f64>>,
+    ) -> Result<MultiModel, Error> {
         let inputs = check_rows(x, y)?;
         self.check_learning_rate()?;
 
         let columns = standardize_columns(x, inputs)?;
 
-        let (mut theta0, mut thetas) = self.descend_linear(&columns, y, None);
+        let (mut theta0, mut thetas) = self.descend_linear(&columns, y, losses);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(MultiModel { theta0, thetas })
     }
@@ -230,6 +251,28 @@ mod tests {
         assert!((found.theta0 - theta0).abs() < 1e-8);
         assert!((found.thetas[0] - thetas[0]).abs() < 1e-12);
         assert!((found.thetas[1] - thetas[1]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_losses_end_with_the_one_of_the_model() {
+        let y = [5000.0, 2000.0, 4500.0, 7000.0, 1000.0];
+        for iterations in [0, 1, 7, 10_000] {
+            let trainer = Trainer::new().iterations(iterations);
+            let (model, losses) = trainer.fit_multi_with_losses(&ROWS, &y).unwrap();
+            assert_eq!(model, trainer.fit_multi(&ROWS, &y).unwrap());
+            assert!(losses.len() <= iterations + 1);
+            // Before training, all estimates are 0.
+            let first = y.iter().map(|y| y * y).sum::<f64>() / 5.0;
+            assert!((losses[0] / first - 1.0).abs() < 1e-12);
+            let last = model.mean_squared_error(&ROWS, &y).unwrap();
+            assert!((losses.last().unwrap() / last - 1.0).abs() < 1e-9);
+        }
+        let x = ROWS.map(|[_, age]| age);
+        let (model, losses) = Trainer::new().fit_with_losses(&x, &y).unwrap();
+        let last = model.mean_squared_error(&x, &y).unwrap();
+        assert!((losses.last().unwrap() / last - 1.0).abs() < 1e-9);
+        // It stops when nothing changes, long before the 10,000 iterations.
+        assert!(losses.len() < 1000, "{}", losses.len());
     }
 
     #[test]

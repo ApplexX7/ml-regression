@@ -188,6 +188,46 @@ impl Trainer {
         x: &[R],
         y: &[f64],
     ) -> Result<LogisticModel, Error> {
+        self.fit_answers(x, y, None)
+    }
+
+    /// Like [`Trainer::fit_logistic`], and also returns the log loss during
+    /// training, to print it or to draw it.
+    ///
+    /// The first value is the one before training, when every probability is 0.5.
+    /// Then there is one per iteration, until the model does not get better
+    /// anymore. Training is slower than without the losses.
+    ///
+    /// ```
+    /// use ml_regression::Trainer;
+    ///
+    /// let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    /// let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+    ///
+    /// let (model, losses) = Trainer::new().fit_logistic_with_losses(&visits, &bought)?;
+    /// for (iteration, loss) in losses.iter().enumerate() {
+    ///     println!("{iteration}: {loss}");
+    /// }
+    /// let last = losses[losses.len() - 1];
+    /// assert!((last - model.log_loss(&visits, &bought)?).abs() < 1e-9);
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_logistic_with_losses<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+    ) -> Result<(LogisticModel, Vec<f64>), Error> {
+        let mut losses = Vec::new();
+        let model = self.fit_answers(x, y, Some(&mut losses))?;
+        Ok((model, losses))
+    }
+
+    fn fit_answers<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+        losses: Option<&mut Vec<f64>>,
+    ) -> Result<LogisticModel, Error> {
         let inputs = check_rows(x, y)?;
         check_answers(y)?;
         if y.iter().all(|&v| v == y[0]) {
@@ -200,7 +240,7 @@ impl Trainer {
             columns: &columns,
             y,
         };
-        let mut thetas = self.descend_logistic(&data)?;
+        let mut thetas = self.descend_logistic(&data, losses)?;
         let mut theta0 = thetas.remove(0);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(LogisticModel { theta0, thetas })
@@ -213,7 +253,14 @@ impl Trainer {
     /// direction of the one before. This needs far fewer steps when the
     /// thetas learn at different speeds. If the momentum goes the wrong way, it
     /// starts again from zero.
-    fn descend_logistic(&self, data: &Data) -> Result<Vec<f64>, Error> {
+    ///
+    /// If `history` is given, it receives the loss before training and after each
+    /// step.
+    fn descend_logistic(
+        &self,
+        data: &Data,
+        mut history: Option<&mut Vec<f64>>,
+    ) -> Result<Vec<f64>, Error> {
         let learning_rate = self
             .learning_rate
             .unwrap_or_else(|| data.safe_learning_rate());
@@ -224,6 +271,9 @@ impl Trainer {
         // The loss at the last two checks, the older one first.
         let mut losses = [data.loss(&start); 2];
         let mut largest = f64::INFINITY;
+        if let Some(history) = &mut history {
+            history.push(losses[0]);
+        }
 
         for iteration in 0..self.iterations {
             let gradient = data.gradient(&start);
@@ -258,6 +308,9 @@ impl Trainer {
             };
             for (theta, start) in thetas.iter().zip(&mut start) {
                 *start = theta + momentum * *start;
+            }
+            if let Some(history) = &mut history {
+                history.push(data.loss(&thetas));
             }
         }
 
@@ -440,6 +493,22 @@ mod tests {
         // Without stopping, this would take days.
         let model = fit(usize::MAX).unwrap();
         assert_eq!(model, fit(10_000).unwrap());
+    }
+
+    #[test]
+    fn the_losses_go_down_to_the_one_of_the_model() {
+        let x = HOURS.map(|v| [v]);
+        let trainer = Trainer::new();
+        let (model, losses) = trainer.fit_logistic_with_losses(&x, &PASSED).unwrap();
+        assert_eq!(model, trainer.fit_logistic(&x, &PASSED).unwrap());
+        assert!(close(losses[0], 2.0_f64.ln(), 1e-12));
+        let last = losses[losses.len() - 1];
+        assert!(close(last, model.log_loss(&x, &PASSED).unwrap(), 1e-12));
+        assert!(losses.iter().all(|&loss| loss >= last - 1e-12));
+
+        let short = trainer.iterations(3);
+        let (_, losses) = short.fit_logistic_with_losses(&x, &PASSED).unwrap();
+        assert_eq!(losses.len(), 4);
     }
 
     #[test]

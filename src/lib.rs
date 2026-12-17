@@ -170,11 +170,47 @@ impl Trainer {
     /// The data is read only once, to calculate a few means that all the
     /// iterations use. Training therefore stays fast with many points.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
+        self.fit_line(x, y, None)
+    }
+
+    /// Like [`Trainer::fit`], and also returns the loss during training, to print
+    /// it or to draw it.
+    ///
+    /// The loss is the mean squared error, which training lowers. The first value
+    /// is the one before training, and then there is one per iteration. The list
+    /// is shorter than the number of iterations if training stops earlier,
+    /// because nothing changes anymore.
+    ///
+    /// ```
+    /// use ml_regression::Trainer;
+    ///
+    /// let x = [1.0, 2.0, 3.0, 4.0];
+    /// let y = [3.0, 5.0, 7.0, 9.0];
+    ///
+    /// let (model, losses) = Trainer::new().fit_with_losses(&x, &y)?;
+    /// for (iteration, loss) in losses.iter().enumerate().step_by(10) {
+    ///     println!("{iteration}: {loss}");
+    /// }
+    /// assert!(losses[10] < losses[0]);
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_with_losses(&self, x: &[f64], y: &[f64]) -> Result<(Model, Vec<f64>), Error> {
+        let mut losses = Vec::new();
+        let model = self.fit_line(x, y, Some(&mut losses))?;
+        Ok((model, losses))
+    }
+
+    fn fit_line(
+        &self,
+        x: &[f64],
+        y: &[f64],
+        losses: Option<&mut Vec<f64>>,
+    ) -> Result<Model, Error> {
         check_data(x, y)?;
         self.check_learning_rate()?;
 
         let column = standardize(x.to_vec()).ok_or(Error::ConstantX)?;
-        let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, None);
+        let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, losses);
 
         // Undo the scaling:
         // t0 + t1 * (x - mean) / std  ==  (t0 - t1 * mean / std) + (t1 / std) * x
