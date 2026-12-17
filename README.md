@@ -235,6 +235,15 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 The app and the library have their own versions.
 
+**Library 1.4.4**:
+
+- [Logistic regression](#logistic-regression), to answer yes or no with a
+  probability
+- Much [faster](#speed) training: 100,000 rows take milliseconds instead of seconds
+- The [loss of every step](#see-the-loss-during-training), to see how a model learns
+
+Code written for earlier versions works without changes.
+
 **App 0.1.0**, the first one to install:
 
 - The app can be [installed](#install-the-app) on Windows, macOS and Linux,
@@ -243,7 +252,7 @@ The app and the library have their own versions.
 - The app remembers your theme and your last files, if you want
 - A button to save a picture of the window
 
-**Library 1.4.3** works as 1.4.2. All versions are described in the
+All versions are described in the
 [releases](https://github.com/ApplexX7/ml-regression/releases).
 
 ## The app
