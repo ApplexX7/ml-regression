@@ -236,12 +236,12 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 The app and the library have their own versions.
 
-**Library 1.4.4**:
+**Library 1.4.5**:
 
-- [Logistic regression](#logistic-regression), to answer yes or no with a
-  probability
-- Much [faster](#speed) training: 100,000 rows take milliseconds instead of seconds
-- The [loss of every step](#see-the-loss-during-training), to see how a model learns
+- [Graphs](#draw-graphs) for every model, and for the loss during training
+- Tools to see if a model is also [good on new data](https://docs.rs/ml-regression/latest/ml_regression/#is-the-model-good),
+  and which inputs count the most
+- [Regularization](#change-the-settings), which helps with few rows and many inputs
 
 Code written for earlier versions works without changes.
 

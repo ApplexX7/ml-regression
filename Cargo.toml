@@ -25,7 +25,7 @@ plotters = { version = "0.3", default-features = false, features = ["svg_backend
 
 # The version of the library and the example. The app has its own.
 [workspace.package]
-version = "1.4.4"
+version = "1.4.5"
 
 [workspace]
 members = ["app", "car-price", "comparison"]
