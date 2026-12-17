@@ -55,8 +55,8 @@
 //! # Optional features
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
-//! - `plot`: draws SVG images with `Plot`: the line of linear regression, the curve of
-//!   logistic regression, and the loss during training
+//! - `plot`: draws SVG images with `Plot`: the line of linear regression, the estimates
+//!   with several inputs, the curve of logistic regression, and the loss during training
 
 #![warn(missing_docs)]
 

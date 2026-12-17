@@ -1,6 +1,6 @@
 use crate::logistic::check_answers;
 use crate::multi::check_rows;
-use crate::{Error, LogisticModel, Model, check_data};
+use crate::{Error, LogisticModel, Model, MultiModel, check_data};
 use plotters::coord::Shift;
 use plotters::coord::types::RangedCoordf64;
 use plotters::prelude::*;
@@ -28,7 +28,10 @@ type Axis<'a> = (Range<f64>, &'a dyn Fn(&f64) -> String);
 
 /// Draws graphs as SVG images.
 ///
-/// - [`to_svg`](Plot::to_svg): the data and the line of a linear regression
+/// - [`to_svg`](Plot::to_svg): the data and the line of a linear regression with one
+///   input
+/// - [`multi_to_svg`](Plot::multi_to_svg): the estimates and the real values of a linear
+///   regression with several inputs
 /// - [`logistic_to_svg`](Plot::logistic_to_svg): the data and the curve of a logistic
 ///   regression
 /// - [`loss_to_svg`](Plot::loss_to_svg): how the loss goes down during training
@@ -144,6 +147,87 @@ impl Plot {
             };
             legend(&mut chart, position)?;
         }
+
+        root.present()?;
+        Ok(())
+    }
+
+    /// Draws the estimates of a linear regression with several inputs next to the real
+    /// values, and returns the SVG code.
+    ///
+    /// Several inputs do not fit on one axis, so each row of the data is one point: its
+    /// real value is on the horizontal axis, and the estimate of the model is on the
+    /// vertical one. This works with any number of inputs.
+    ///
+    /// On the line, the estimate is the same as the real value. The closer the points
+    /// are to it, the better the model. Above the line, the estimate is too high, and
+    /// below it, too low. If the points form a curve around the line, the real effect
+    /// of an input is probably not a straight line.
+    ///
+    /// `x` and `y` are the same as for
+    /// [`Trainer::fit_multi`](crate::Trainer::fit_multi). To see how good the estimates
+    /// are for new data, use rows that were not used for training.
+    ///
+    /// Without names, the axes are called "Real value" and "Estimate".
+    ///
+    /// ```
+    /// use ml_regression::{Plot, Trainer};
+    ///
+    /// // The size and the number of rooms of each home.
+    /// let homes = [[30.0, 1.0], [50.0, 2.0], [80.0, 3.0], [95.0, 3.0], [120.0, 5.0]];
+    /// let prices = [110.0, 170.0, 265.0, 290.0, 400.0];
+    /// let model = Trainer::new().fit_multi(&homes, &prices)?;
+    ///
+    /// let svg = Plot::new()
+    ///     .title("Home prices")
+    ///     .x_label("Real price")
+    ///     .y_label("Estimated price")
+    ///     .multi_to_svg(&homes, &prices, &model)?;
+    /// // std::fs::write("estimates.svg", svg) saves the image.
+    /// # assert!(svg.contains("Estimated price"));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn multi_to_svg<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+        model: &MultiModel,
+    ) -> Result<String, Error> {
+        check_rows(x, y)?;
+        let estimates = x
+            .iter()
+            .map(|row| model.estimate(row.as_ref()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut svg = String::new();
+        self.or_labels("Real value", "Estimate")
+            .draw_estimates(&mut svg, y, &estimates)
+            .map_err(|_| Error::Drawing)?;
+        Ok(svg)
+    }
+
+    fn draw_estimates(
+        &self,
+        svg: &mut String,
+        y: &[f64],
+        estimates: &[f64],
+    ) -> Result<(), Failure> {
+        // Both axes have the same range, so the line goes from corner to corner.
+        let range = axis(y.iter().chain(estimates).copied())?;
+        let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
+        let text = |v: &f64| long_tick(*v, &range);
+        let mut chart = self.chart(&root, (range.clone(), &text), (range.clone(), &text))?;
+
+        let line = [range.start, range.end].map(|v| (v, v));
+        chart
+            .draw_series([PathElement::new(line, LINE_COLOR.stroke_width(2))])?
+            .label("Perfect estimate")
+            .legend(|(x, y)| PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2)));
+        let points = y.iter().zip(estimates);
+        chart
+            .draw_series(points.map(|(&y, &e)| Circle::new((y, e), 5, DATA_STYLE.filled())))?
+            .label("Data")
+            .legend(|(x, y)| Circle::new((x + 10, y), 5, DATA_STYLE.filled()));
+        legend(&mut chart, SeriesLabelPosition::UpperLeft)?;
 
         root.present()?;
         Ok(())
@@ -325,11 +409,7 @@ impl Plot {
         let mut chart = self.chart(
             &root,
             (x_axis, &whole),
-            (y_axis.clone(), &|v| match y_axis.end {
-                // Long numbers would cover the name of the axis.
-                1e6..1e9 => tick(v / 1e6, &(0.0..y_axis.end / 1e6)) + "M",
-                _ => tick(*v, &y_axis),
-            }),
+            (y_axis.clone(), &|v| long_tick(*v, &y_axis)),
         )?;
 
         // More points than pixels would only make the file large.
@@ -452,6 +532,15 @@ fn short(value: f64) -> String {
     text
 }
 
+/// Like [`tick`], but writes millions as `50M`. Longer numbers would cover the name of
+/// the vertical axis.
+fn long_tick(value: f64, axis: &Range<f64>) -> String {
+    match axis.start.abs().max(axis.end.abs()) {
+        1e6..1e9 => tick(value / 1e6, &(axis.start / 1e6..axis.end / 1e6)) + "M",
+        _ => tick(value, axis),
+    }
+}
+
 /// The text of a number on an axis, with only the decimals that are needed.
 fn tick(value: f64, axis: &Range<f64>) -> String {
     let span = axis.end - axis.start;
@@ -546,6 +635,45 @@ mod tests {
         );
         let huge = [f64::MIN, f64::MAX];
         assert_eq!(Plot::new().to_svg(&huge, &huge, None), Err(Error::Drawing));
+    }
+
+    #[test]
+    fn draws_the_estimates_of_several_inputs() {
+        let model = |theta0| MultiModel {
+            theta0,
+            thetas: vec![2.0, 1.0],
+        };
+        let x = [[1.0, 2.0], [2.0, 1.0], [3.0, 5.0]];
+        let y = [5.0, 5.0, 12.0];
+        let svg = Plot::new().multi_to_svg(&x, &y, &model(0.0)).unwrap();
+        // Three points, and one in the legend.
+        assert_eq!(count_points(&svg), 4);
+        for text in ["Real value", "Estimate", "Perfect estimate", "#F47230"] {
+            assert!(svg.contains(text), "{text}");
+        }
+        let millions = y.map(|y| y * 1e6);
+        let plot = Plot::new().x_label("Price");
+        let svg = plot.multi_to_svg(&x, &millions, &model(0.0)).unwrap();
+        assert!(svg.contains("10M") && svg.contains("Price") && !svg.contains("Real value"));
+    }
+
+    #[test]
+    fn rejects_estimates_that_cannot_be_drawn() {
+        let draw = |x: &[Vec<f64>], y: &[f64], theta0| {
+            let thetas = vec![2.0, 1.0];
+            Plot::new()
+                .multi_to_svg(x, y, &MultiModel { theta0, thetas })
+                .unwrap_err()
+        };
+        let two = [vec![1.0, 2.0], vec![2.0, 1.0]];
+        let three = [vec![1.0; 3], vec![2.0; 3]];
+        let mismatch = Error::InputCountMismatch {
+            expected: 2,
+            found: 3,
+        };
+        assert_eq!(draw(&three, &[1.0, 2.0], 0.0), mismatch);
+        assert_eq!(draw(&[], &[], 0.0), Error::NotEnoughData);
+        assert_eq!(draw(&two, &[1.0, 2.0], f64::NAN), Error::Drawing);
     }
 
     const VISITS: [[f64; 1]; 6] = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
