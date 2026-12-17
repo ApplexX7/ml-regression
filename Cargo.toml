@@ -28,7 +28,7 @@ plotters = { version = "0.3", default-features = false, features = ["svg_backend
 version = "1.4.3"
 
 [workspace]
-members = ["app", "car-price"]
+members = ["app", "car-price", "comparison"]
 # Lets `cargo run --bin train` and `cargo test` work from the root. The app is
 # not included, because its dependencies take long to build.
 default-members = [".", "car-price"]

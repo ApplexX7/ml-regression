@@ -36,3 +36,6 @@ rustc-ice-*.txt
 
 # Written by the plot program
 /plot.svg
+
+# Python packages of the comparison with scikit-learn
+/comparison/venv

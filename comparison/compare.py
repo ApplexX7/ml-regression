@@ -1,0 +1,95 @@
+"""Compares ml-regression with scikit-learn, on the same data and the same computer.
+
+Run it from the root of the repository, see comparison/README.md.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import warnings
+from pathlib import Path
+
+import numpy as np
+import sklearn
+from sklearn.datasets import load_breast_cancer, load_diabetes, load_iris
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.metrics import log_loss, mean_squared_error
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+# The fastest run counts, because it depends the least on the other programs.
+RUNS = 50
+random = np.random.default_rng(1)
+
+
+def made_up(rows, inputs):
+    """Inputs on different scales, and a hidden rule with some noise."""
+    x = random.normal(size=(rows, inputs))
+    z = x @ random.uniform(-1, 1, inputs) + 0.3
+    number = 50 * z + random.normal(size=rows) * 10
+    answer = (random.random(rows) < 1 / (1 + np.exp(-z))).astype(float)
+    return x * random.uniform(1, 1000, inputs) + 50, number, answer
+
+
+diabetes, cancer, iris = load_diabetes(), load_breast_cancer(), load_iris()
+small, medium, large = made_up(1_000, 3), made_up(10_000, 5), made_up(100_000, 10)
+DATA = [
+    ("linear", "Diabetes patients", diabetes.data, diabetes.target),
+    ("linear", "Made-up", small[0], small[1]),
+    ("linear", "Made-up", medium[0], medium[1]),
+    ("linear", "Made-up", large[0], large[1]),
+    ("logistic", "Iris flowers", iris.data[50:], iris.target[50:] - 1.0),
+    ("logistic", "Tumors", cancer.data[:, :10], cancer.target.astype(float)),
+    ("logistic", "Made-up", small[0], small[2]),
+    ("logistic", "Made-up", medium[0], medium[2]),
+    ("logistic", "Made-up", large[0], large[2]),
+]
+
+
+def ours(kind, x, y, folder):
+    """Trains with ml-regression, in the program of this folder."""
+    path = Path(folder) / "data.bin"
+    np.column_stack([x, y]).astype("<f8").tofile(path)
+    command = ["cargo", "run", "-q", "--release", "-p", "comparison", "--"]
+    command += [kind, str(path), str(x.shape[1]), str(RUNS)]
+    result = json.loads(subprocess.check_output(command))
+    return result["milliseconds"], np.array(result["thetas"])
+
+
+def theirs(kind, x, y):
+    if kind == "linear":
+        model = LinearRegression()
+    else:
+        # Without a penalty, because ml-regression has none. The inputs are scaled,
+        # as ml-regression does, and the other settings are the default ones.
+        model = make_pipeline(StandardScaler(), LogisticRegression(C=np.inf))
+    times = []
+    for _ in range(RUNS):
+        start = time.perf_counter()
+        model.fit(x, y)
+        times.append(time.perf_counter() - start)
+    return min(times) * 1000, model
+
+
+def main():
+    warnings.filterwarnings("ignore", category=FutureWarning)
+    print(f"scikit-learn {sklearn.__version__}, fastest of {RUNS} runs\n")
+    print("| Model | Data | Rows | Inputs | ml-regression | scikit-learn | Loss of ml-regression | Loss of scikit-learn |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    with tempfile.TemporaryDirectory() as folder:
+        for kind, name, x, y in DATA:
+            our_time, thetas = ours(kind, x, y, folder)
+            their_time, model = theirs(kind, x, y)
+            values = thetas[0] + x @ thetas[1:]
+            if kind == "linear":
+                losses = mean_squared_error(y, values), mean_squared_error(y, model.predict(x))
+            else:
+                losses = log_loss(y, 1 / (1 + np.exp(-values))), log_loss(y, model.predict_proba(x))
+            print(f"| {kind} | {name} | {len(y):,} | {x.shape[1]} | {our_time:.2f} ms | {their_time:.2f} ms "
+                  f"| {losses[0]:.6g} | {losses[1]:.6g} |")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
