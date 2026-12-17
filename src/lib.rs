@@ -116,15 +116,20 @@ impl Model {
 /// descent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trainer {
-    learning_rate: f64,
+    /// `None` until the user chooses one.
+    learning_rate: Option<f64>,
     iterations: usize,
 }
 
+/// The learning rate of linear regression, if the user does not choose one.
+const LEARNING_RATE: f64 = 0.1;
+
 impl Default for Trainer {
-    /// A learning rate of 0.1 and 10,000 iterations.
+    /// 10,000 iterations, and the default learning rate of each model, see
+    /// [`Trainer::learning_rate`].
     fn default() -> Self {
         Self {
-            learning_rate: 0.1,
+            learning_rate: None,
             iterations: 10_000,
         }
     }
@@ -138,10 +143,14 @@ impl Trainer {
 
     /// Sets the size of each step. It must be greater than 0.
     ///
+    /// The default is 0.1 for linear regression. For logistic regression, the best
+    /// safe value is calculated from the data, so there is usually no reason to
+    /// set it.
+    ///
     /// Too high and training fails with [`Error::Diverged`]; too low and it
     /// needs more iterations.
     pub fn learning_rate(mut self, learning_rate: f64) -> Self {
-        self.learning_rate = learning_rate;
+        self.learning_rate = Some(learning_rate);
         self
     }
 
@@ -178,7 +187,8 @@ impl Trainer {
     }
 
     fn check_learning_rate(&self) -> Result<(), Error> {
-        if self.learning_rate.is_finite() && self.learning_rate > 0.0 {
+        let learning_rate = self.learning_rate.unwrap_or(LEARNING_RATE);
+        if learning_rate.is_finite() && learning_rate > 0.0 {
             Ok(())
         } else {
             Err(Error::InvalidLearningRate)

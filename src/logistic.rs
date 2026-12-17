@@ -1,3 +1,4 @@
+use crate::linear::mean_products;
 use crate::math::{dot, sigmoid_all};
 use crate::multi::{check_rows, standardize_columns, undo_scaling, weighted_sum};
 use crate::{Error, Standardized, Trainer};
@@ -213,6 +214,9 @@ impl Trainer {
     /// thetas learn at different speeds. If the momentum goes the wrong way, it
     /// starts again from zero.
     fn descend_logistic(&self, data: &Data) -> Result<Vec<f64>, Error> {
+        let learning_rate = self
+            .learning_rate
+            .unwrap_or_else(|| data.safe_learning_rate());
         let mut thetas = vec![0.0; data.columns.len() + 1];
         // The place where the next step starts: the thetas plus the momentum.
         let mut start = thetas.clone();
@@ -237,7 +241,7 @@ impl Trainer {
             // simultaneously. `start` keeps the size of each move for now.
             let mut uphill = 0.0;
             for ((theta, start), gradient) in thetas.iter_mut().zip(&mut start).zip(&gradient) {
-                let moved = *start - self.learning_rate * gradient - *theta;
+                let moved = *start - learning_rate * gradient - *theta;
                 *theta += moved;
                 *start = moved;
                 uphill += gradient * moved;
@@ -306,6 +310,19 @@ impl Data<'_> {
             *value /= self.y.len() as f64;
         }
         gradient
+    }
+
+    /// The largest learning rate that always works, or a bit less.
+    ///
+    /// The slope of the sigmoid is at most 1/4. So the gradient changes the most
+    /// along the direction in which the inputs vary the most, and not faster than
+    /// a quarter of the largest row sum of their correlations.
+    fn safe_learning_rate(&self) -> f64 {
+        let largest = mean_products(self.columns)
+            .chunks_exact(self.columns.len())
+            .map(|row| row.iter().map(|value| value.abs()).sum())
+            .fold(1.0, f64::max);
+        4.0 / largest
     }
 
     fn blocks(&self) -> usize {

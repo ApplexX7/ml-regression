@@ -24,6 +24,18 @@ pub(crate) fn sigmoid_all(values: &mut [f64]) {
     }
 }
 
+/// `1 / n!` for n from 13 to 0.
+const EXP_FACTORS: [f64; 14] = {
+    let mut factors = [1.0; 14];
+    let mut n = 1;
+    while n < 14 {
+        // factors[13 - n] is 1 / n!
+        factors[13 - n] = factors[14 - n] / n as f64;
+        n += 1;
+    }
+    factors
+};
+
 /// `e^x`, with about 15 correct digits. Below -700 and above 700, it answers like
 /// for these limits.
 ///
@@ -44,11 +56,9 @@ fn exp(x: f64) -> f64 {
     let rest = x - n * LN2_HIGH - n * LN2_LOW;
 
     // 1 + rest + rest^2 / 2! + rest^3 / 3! + ...
-    let mut sum = 1.0;
-    let mut divisor = 13.0;
-    while divisor > 0.0 {
-        sum = 1.0 + sum * rest / divisor;
-        divisor -= 1.0;
+    let mut sum = 0.0;
+    for factor in EXP_FACTORS {
+        sum = sum * rest + factor;
     }
 
     // Writes n as the exponent of a number, which gives 2^n.
