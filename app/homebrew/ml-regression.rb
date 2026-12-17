@@ -7,7 +7,7 @@ cask "ml-regression" do
 
   url "https://github.com/ApplexX7/ml-regression/releases/download/app-v#{version}/ML-Regression-macos.dmg"
   name "ML Regression"
-  desc "Make predictions from data with linear regression"
+  desc "Learn from data and make predictions, without writing code"
   homepage "https://github.com/ApplexX7/ml-regression"
 
   depends_on macos: :big_sur

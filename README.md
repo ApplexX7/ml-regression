@@ -41,8 +41,7 @@ Three models are available, and [more are planned](#to-do):
 
 - **Linear regression** predicts a number from one value.
 - **Multiple linear regression** predicts a number from several values.
-- **Logistic regression** predicts yes or no, with a probability. It is in the
-  library, and will come to the app later.
+- **Logistic regression** predicts yes or no, with a probability.
 
 All are trained with gradient descent. The algorithm is written in this project,
 without another machine learning library, so you can read all of it in
@@ -230,8 +229,6 @@ To check a download yourself, compare its SHA-256 with `checksums.txt` in the
 The app does not update itself. Install the new version in the same way as the
 first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
-[↑ Back to the contents](#contents)
-
 ## What's new
 
 The app and the library have their own versions.
@@ -245,13 +242,13 @@ The app and the library have their own versions.
 
 Code written for earlier versions works without changes.
 
-**App 0.1.0**, the first one to install:
+**App 0.2.0**:
 
-- The app can be [installed](#install-the-app) on Windows, macOS and Linux,
-  without Rust
-- A home screen to choose the model, and an opening animation
-- The app remembers your theme and your last files, if you want
-- A button to save a picture of the window
+- Logistic regression, also for columns with words such as yes and no
+- Test on new data: the app tells if the model is good, overfitting or too simple
+- Graphs of the loss and of how much each input counts
+- The graphs draw themselves and show how the model learns
+- Settings: your name, light or dark, and animations on or off
 
 All versions are described in the
 [releases](https://github.com/ApplexX7/ml-regression/releases).
@@ -261,15 +258,14 @@ All versions are described in the
 ![The app, with the data, the regression line and a prediction](app/screenshot.png)
 
 - Open a CSV or text file, or paste cells from a spreadsheet
-- See your data and the regression line on a graph
-- Type what you know, and get the estimate at once
-- Check how good the model is, with the R² score and five losses
+- Watch how the model learns, on a graph that draws itself
+- Type what you know, and get the estimate or the answer at once
+- Check if the model is also good on data that it has never seen
+- See which inputs count the most
 - Save the model, the graph or a picture of the window
 
 It works without the internet, and your data stays on your computer. The
 [guide of the app](app/README.md) explains each screen.
-
-[↑ Back to the contents](#contents)
 
 ## What you can use it for
 
@@ -289,8 +285,6 @@ It has some limits:
 - Inputs must be numbers. Text has to be converted first, for example to 0 or 1.
 - It learns effects that always go in the same direction. If the real effect goes up
   and then down, the model is not good. A low R² score can be a sign of that.
-
-[↑ Back to the contents](#contents)
 
 ## The library
 
@@ -619,8 +613,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-[↑ Back to the contents](#contents)
-
 ## The car price example
 
 The [`car-price`](car-price/README.md) folder is a complete example for the
@@ -650,8 +642,6 @@ cargo run --bin predict    # asks for a mileage and estimates the price
 cargo run --bin plot       # draws the cars and the line
 cargo run --bin precision  # shows how good the estimates are
 ```
-
-[↑ Back to the contents](#contents)
 
 ## Development
 
@@ -736,8 +726,6 @@ Bug reports, ideas, documentation and code are all welcome.
 The [contributing guide](https://github.com/ApplexX7/ml-regression/blob/main/CONTRIBUTING.md)
 has the rules for the code and explains how releases are made.
 
-[↑ Back to the contents](#contents)
-
 ## Documentation
 
 - 📈 **[Guide of the app](app/README.md)**: each screen, with pictures, and what the
@@ -753,8 +741,6 @@ has the rules for the code and explains how releases are made.
 - 🏷️ **[Releases](https://github.com/ApplexX7/ml-regression/releases)**: what changed in
   each version
 
-[↑ Back to the contents](#contents)
-
 ## Security
 
 To report a security problem, do not open a public issue. Follow the
@@ -769,7 +755,6 @@ project does with your data.
 
 What we plan to add next:
 
-- [ ] Logistic regression and the new graphs in the app
 - [ ] More graphs for all the machine learning models, and graphs in 3D
 - [ ] A version of the app for the terminal, built with
   [Ratatui](https://ratatui.rs)

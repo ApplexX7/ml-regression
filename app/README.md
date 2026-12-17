@@ -17,12 +17,14 @@ the opening animation.
 
 ### 1. Choose a model
 
-![The home screen with the two models](home.png)
+![The home screen with the three models](home.png)
 
 - **Linear regression** predicts from one value: for example, the price of a car
   from its km.
 - **Multiple linear regression** predicts from several values: for example, the
   price of a car from its km, its age and its power.
+- **Logistic regression** answers yes or no, with a probability: for example,
+  whether a customer will buy, from one or several values.
 
 The Home button brings you back here at any time.
 
@@ -42,8 +44,9 @@ data. Both work the same way.
 - **Pasted data**: type it, or copy it from another program, such as cells from
   a spreadsheet.
 
-The data needs at least 2 rows, and 2 columns of numbers. For multiple
-linear regression, it needs at least 3 columns:
+The data needs at least 2 rows, and 2 columns of numbers. Multiple linear
+regression needs at least 3. Logistic regression needs at least 1, and a column
+with the answers:
 
 ```csv
 size,price
@@ -55,6 +58,7 @@ size,price
 - The first line can contain the names of the columns, or data.
 - Values can be separated by commas, semicolons, tabs or spaces.
 - Write decimals with a point, such as `1234.5`.
+- Answers can be words, such as `yes` and `no`, or numbers, such as `1` and `0`.
 - Columns with other text are hidden, and the bar at the bottom says why.
 
 ### 3. Choose the columns
@@ -65,36 +69,69 @@ size,price
   predict.
 - **Multiple linear regression**: check all the numbers you know. Y is the number
   to predict.
+- **Logistic regression**: Y is the column with the answers. It needs exactly 2
+  different ones. The app guesses which one means yes, and you can change it. Then
+  check the numbers you know.
 
 You can change the names, and also change your mind about the model.
 Check the table to see that your data was read correctly, then press Continue.
 
 ### 4. Train
 
-Press Train to learn from the data.
+![The app with the S-curve of a logistic regression](logistic.png)
+
+Press Train to learn from the data. The graph shows how the model learns, from the
+first step to the last one.
 
 - **Learning rate**: the size of each training step. If training fails, try a
-  smaller one.
-- **Iterations**: the number of steps. More steps take longer.
+  smaller one. Logistic regression calculates it from your data.
+- **Iterations**: the largest number of steps. Training stops earlier when the model
+  does not get better anymore.
+- **Regularization**: keeps the model simple, which helps with few rows and many
+  inputs. 0 turns it off. See [below](#if-the-model-is-overfitting).
+- **Test on new data**: checks if the model is also good on rows that it has never
+  seen. See [below](#test-on-new-data).
 
 Training runs in the background, so the window stays usable. Reset forgets the
 result.
 
 ### 5. Check the result
 
-| Value | Meaning |
-| --- | --- |
-| theta0 | The estimate when X is 0 |
-| theta1 | How much the estimate changes when the input grows by 1 |
-| R² score | How well the line fits: 1 is perfect, 0 is no better than the average |
-| Loss | How far the estimates are from the data: 0 is perfect, and lower is better |
+- **R² score**: how good the estimates are. 1 is perfect, and 0 is no better than
+  always answering the average.
+- **Loss**: how far the estimates are from the data. 0 is perfect, and lower is
+  better.
+- **Accuracy**: for logistic regression, the share of right answers.
+- **Log loss**: for logistic regression, how good the probabilities are. 0 is
+  perfect, and always saying 50% gives 0.693.
+- **Wrong yes and missed yes**: the two kinds of mistakes of logistic regression.
+- **theta0**: the estimate when all the inputs are 0. **theta1** and the others: how
+  much the estimate changes when an input grows by 1.
+
+#### Test on new data
+
+![The loss on new data goes up again, and the app says that the model is overfitting](overfitting.png)
+
+A model can learn your rows by heart, and then be bad on new ones. This is called
+overfitting. With Test on new data, the app keeps 20% of the rows, trains without
+them, and compares both scores:
+
+- **Good**: the model is almost as good on new data.
+- **Overfitting**: it is much worse on new data.
+- **Too simple**: it is not good on either. Try other inputs, or another model.
+
+With fewer than 10 rows in the test, the result can be luck, and the app says so. At
+the end, uncheck it and train again, so that the model learns from all your rows.
+
+#### If the model is overfitting
+
+Use more rows or fewer inputs, or try a regularization of 0.01, 0.1 and 1. Keep the
+one with the best score on new data. If it is too strong, the model gets too simple.
 
 #### Choose the loss
 
-![The menu with the five losses](loss.png)
-
-There are several ways to measure the errors. Choose one in the menu: the value
-changes at once, without training again.
+For linear regression, there are several ways to measure the errors. Choose one in the
+menu: the value changes at once, without training again.
 
 | Loss | What it shows | Use it when |
 | --- | --- | --- |
@@ -110,34 +147,38 @@ line or the predictions.
 
 ### 6. Predict
 
-Type what you know. The estimated Y appears while you type, and as a diamond on
-the graph with linear regression. Estimates far away from your data are less
-reliable.
+Type what you know. The estimated Y appears while you type, or the answer and its
+probability. With one input, it is also a diamond on the graph. Estimates far away
+from your data are less reliable.
 
-### With multiple linear regression
+### The graphs
 
-![The app with three inputs](several-inputs.png)
+![The estimates of a model with three inputs, next to the real values](several-inputs.png)
 
-There is one theta for each input: how much the estimate changes when this input
-grows by 1 and the others stay the same. To predict, fill in all the fields.
-
-Several inputs cannot be drawn as one line, so the graph compares the estimate
-of each row with its real value. The closer the points are to the line, the
-better.
+- **Model**: the line or the S-curve, if there is one input. With several inputs, it
+  compares the estimates with the real values: the closer the points are to the line,
+  the better. For logistic regression with several inputs, it counts the right and the
+  wrong answers.
+- **Loss**: how the errors went down during the training. If the line of new data goes
+  up again, the model is overfitting.
+- **Inputs**: how much each input counts, if there are several.
 
 If two inputs say almost the same thing, such as km and miles, the estimates are
-still good, but their separate thetas mean little.
+still good, but what each of them counts means little.
+
+How to use them:
+
+- Press Play again to repeat the animation
+- Drag to move the graph
+- Hold Ctrl and scroll to zoom
+- Double-click to see everything again
+
+With many rows, the graph shows about 3,000 of them. The model learns from all of them.
 
 ### Use other data
 
 New data goes back to the screen to choose the data, and Columns to the screen to
 choose the columns. Changing only the names keeps the trained model.
-
-### The graph
-
-- Drag to move it
-- Hold Ctrl and scroll to zoom
-- Double-click to see everything again
 
 ### Save your work
 
@@ -147,23 +188,29 @@ list instead, and replaces the file if it already exists.
 | Button | What it saves | Suggested name |
 | --- | --- | --- |
 | Save model | The trained model, to use it again with Load model | `theta.csv` |
-| Export graph as SVG | The graph, as an image that stays sharp at any size | `plot.svg` |
+| Save graph | The graph that you see, as an SVG image that stays sharp at any size | `plot.svg` |
 | Screenshot | A picture of the whole window | `ml-regression.png` |
 
-A saved model can only be loaded with the same number of inputs. The car price
+A saved model can only be loaded with the same kind of model and number of inputs. The car price
 programs can use models with one input.
 
-### Change the theme
+### Settings
 
-The Theme button offers light, dark, or the same as the computer.
+![The settings](settings.png)
+
+- **Your name**: the app greets you with it. It is optional.
+- **Look**: light, dark, or the same as the computer.
+- **Animations**: uncheck Show animations to see everything at once.
+- **Files**: whether the app remembers your last files.
 
 ### What the app remembers
 
-The app remembers the theme, the last model, the last folder and where the last
+The app remembers your settings, the last model, the last folder and where the last
 five files are. It does not copy your files, except for data you paste: it keeps
 the last one, so that you can use it again.
 
-- Uncheck Remember, next to Recent files, to stop remembering files.
+- Uncheck Remember, next to Recent files or in the settings, to stop remembering
+  files.
 - Press Forget all to empty the list and delete the pasted data.
 
 Everything is in one folder on your computer. Delete it to start again:
@@ -200,7 +247,11 @@ on each system. The steps are in
 | [`src/kind.rs`](src/kind.rs) | The list of models. A new one starts here |
 | [`src/table.rs`](src/table.rs) | Turns text into columns of numbers |
 | [`src/folder.rs`](src/folder.rs) | Lists the data files of a folder |
+| [`src/fitted.rs`](src/fitted.rs) | A trained model, and how it is trained |
 | [`src/settings.rs`](src/settings.rs) | What the app remembers |
+| [`src/preferences.rs`](src/preferences.rs) | The screen for the settings |
+| [`src/graphs.rs`](src/graphs.rs) | The graphs, which draw themselves |
+| [`src/animation.rs`](src/animation.rs) | How things move |
 | [`src/dialogs.rs`](src/dialogs.rs) | The windows of the system to open and save files |
 | [`src/screenshot.rs`](src/screenshot.rs) | Saves a picture of the window |
 | [`src/splash.rs`](src/splash.rs) | The opening animation |

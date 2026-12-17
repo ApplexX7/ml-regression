@@ -31,9 +31,9 @@ mentioned in it, unless you prefer not to be.
 - The library reads and writes only the files that your code gives it.
 - The app reads the files you open and lists the folders you browse. It saves
   models, graphs and pictures only when you press the button for it.
-- The app keeps its settings, the addresses of your last five files and the last
-  data you pasted in [one folder](app/README.md#what-the-app-remembers) of your
-  computer. You can turn off the list of files and delete everything.
+- The app keeps its settings, with the name you can type there, the addresses of your
+  last five files and the last data you pasted in
+  [one folder](app/README.md#what-the-app-remembers) of your computer. You can turn off the list of files and delete everything.
 - The installation script uses the network, to download the app from the releases
   of this repository. It compares the file with the published checksum before it
   installs it.
