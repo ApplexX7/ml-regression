@@ -34,6 +34,46 @@ impl ModelKind {
         }
     }
 
+    /// Data for this model, to show how to write it. The last column is the one to
+    /// predict.
+    pub fn example(self) -> &'static str {
+        match self {
+            Self::Linear => {
+                "km, price\n\
+                 15000, 9100\n\
+                 32000, 8300\n\
+                 48000, 8200\n\
+                 61000, 7400"
+            }
+            Self::MultipleLinear => {
+                "km, age, power, price\n\
+                 15000, 1, 90, 14100\n\
+                 32000, 3, 75, 11300\n\
+                 48000, 2, 110, 13600\n\
+                 61000, 6, 95, 9900\n\
+                 79000, 5, 130, 12200"
+            }
+            Self::Logistic => {
+                "visits, minutes, bought\n\
+                 1, 3, no\n\
+                 2, 12, no\n\
+                 3, 15, yes\n\
+                 6, 8, yes\n\
+                 7, 5, no\n\
+                 8, 10, yes"
+            }
+        }
+    }
+
+    /// What the example predicts.
+    pub fn example_goal(self) -> &'static str {
+        match self {
+            Self::Linear => "the price of a car from its km",
+            Self::MultipleLinear => "the price of a car from its km, its age and its power",
+            Self::Logistic => "whether a customer will buy, yes or no",
+        }
+    }
+
     /// Whether any number of inputs can be chosen.
     pub fn can_have_several_inputs(self) -> bool {
         self != Self::Linear

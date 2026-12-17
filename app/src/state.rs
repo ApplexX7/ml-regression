@@ -1544,6 +1544,21 @@ mod tests {
     }
 
     #[test]
+    fn each_model_can_learn_from_its_example() {
+        for (kind, inputs) in ModelKind::ALL.into_iter().zip([1, 3, 2]) {
+            let mut state = State::empty();
+            state.kind = kind;
+            state.pasted = kind.example().to_string();
+            state.use_pasted();
+            assert_eq!(state.columns_problem(), None);
+            state.use_columns();
+            train(&mut state);
+            assert!(state.model.is_some(), "{}", state.message.text);
+            assert_eq!(state.x_columns.len(), inputs);
+        }
+    }
+
+    #[test]
     fn the_settings_go_back_to_the_same_screen() {
         let mut state = with_data(LINE);
         train(&mut state);

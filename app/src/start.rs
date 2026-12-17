@@ -12,8 +12,6 @@ use std::path::{Path, PathBuf};
 /// In WSL, the files of Windows are here.
 const WINDOWS_FILES: &str = "/mnt/c/Users";
 
-const EXAMPLE: &str = "For example:\n\nkm, price\n15000, 9100\n32000, 8300\n48000, 8200";
-
 pub fn show(ui: &mut Ui, state: &mut State) {
     ui.add_space(8.0);
     theme::card(ui, state.kind.name(), |ui| {
@@ -113,6 +111,11 @@ fn choose_file(ui: &mut Ui, state: &mut State) {
 fn paste(ui: &mut Ui, state: &mut State) {
     ui.label("One line per row. You can copy cells from a spreadsheet.");
     ui.add_space(8.0);
+    let example = format!(
+        "For example, to predict {}:\n\n{}",
+        state.kind.example_goal(),
+        state.kind.example()
+    );
     let has_text = !state.pasted.trim().is_empty();
     if theme::main_button(ui, has_text, "Use this data") {
         state.use_pasted();
@@ -124,7 +127,7 @@ fn paste(ui: &mut Ui, state: &mut State) {
         .show(ui, |ui| {
             ui.add(
                 TextEdit::multiline(&mut state.pasted)
-                    .hint_text(EXAMPLE)
+                    .hint_text(example)
                     .desired_rows(18)
                     .desired_width(f32::INFINITY),
             );

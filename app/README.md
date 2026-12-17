@@ -44,16 +44,39 @@ data. Both work the same way.
 - **Pasted data**: type it, or copy it from another program, such as cells from
   a spreadsheet.
 
-The data needs at least 2 rows, and 2 columns of numbers. Multiple linear
-regression needs at least 3. Logistic regression needs at least 1, and a column
-with the answers:
+The data needs at least 2 rows. The columns depend on the model, and the app shows
+an example for each one:
 
-```csv
-size,price
-30,100
-50,160
-80,250
-```
+- **Linear regression**: at least 2 columns of numbers
+
+  ```csv
+  km,price
+  15000,9100
+  32000,8300
+  48000,8200
+  ```
+
+- **Multiple linear regression**: at least 3 columns of numbers
+
+  ```csv
+  km,age,power,price
+  15000,1,90,14100
+  32000,3,75,11300
+  48000,2,110,13600
+  61000,6,95,9900
+  ```
+
+- **Logistic regression**: at least 1 column of numbers, and a column with the answers
+
+  ```csv
+  visits,minutes,bought
+  1,3,no
+  3,15,yes
+  6,8,yes
+  7,5,no
+  ```
+
+How to write it:
 
 - The first line can contain the names of the columns, or data.
 - Values can be separated by commas, semicolons, tabs or spaces.
