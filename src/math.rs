@@ -17,9 +17,67 @@ pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
     sums.iter().sum::<f64>() + rest
 }
 
+/// Replaces each `z` by `1 / (1 + e^-z)`.
+pub(crate) fn sigmoid_all(values: &mut [f64]) {
+    for value in values {
+        *value = 1.0 / (1.0 + exp(-*value));
+    }
+}
+
+/// `e^x`, with about 15 correct digits. Below -700 and above 700, it answers like
+/// for these limits.
+///
+/// Unlike `f64::exp`, it has no branches and calls nothing, so the compiler can
+/// calculate several at once.
+#[inline(always)]
+fn exp(x: f64) -> f64 {
+    // x = n * ln(2) + rest, so e^x = 2^n * e^rest, and the rest is below 0.35.
+    // ln(2) is in two parts, to keep the rest exact.
+    const LN2_HIGH: f64 = 0.693_147_180_369_123_8;
+    const LN2_LOW: f64 = 1.908_214_929_270_587_7e-10;
+    // Adding this rounds to a whole number, and leaves it in the lowest bits.
+    const ROUND: f64 = 6_755_399_441_055_744.0;
+
+    let x = x.clamp(-700.0, 700.0);
+    let shifted = x * std::f64::consts::LOG2_E + ROUND;
+    let n = shifted - ROUND;
+    let rest = x - n * LN2_HIGH - n * LN2_LOW;
+
+    // 1 + rest + rest^2 / 2! + rest^3 / 3! + ...
+    let mut sum = 1.0;
+    let mut divisor = 13.0;
+    while divisor > 0.0 {
+        sum = 1.0 + sum * rest / divisor;
+        divisor -= 1.0;
+    }
+
+    // Writes n as the exponent of a number, which gives 2^n.
+    sum * f64::from_bits(shifted.to_bits().wrapping_add(1023) << 52)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exp_is_like_the_one_of_rust() {
+        for i in -70_000..=70_000 {
+            let x = f64::from(i) / 100.0 + 0.000_123;
+            let x = x.clamp(-700.0, 700.0);
+            let error = (exp(x) / x.exp() - 1.0).abs();
+            assert!(error < 1e-15, "{x}: {error}");
+        }
+        assert_eq!(exp(0.0), 1.0);
+        assert!(exp(f64::NAN).is_nan());
+    }
+
+    #[test]
+    fn sigmoid_stays_between_0_and_1() {
+        let mut values = [f64::NEG_INFINITY, -800.0, 0.0, 800.0, f64::INFINITY];
+        sigmoid_all(&mut values);
+        assert!(values[0] < 1e-300 && values[1] < 1e-300);
+        assert_eq!(values[2..], [0.5, 1.0, 1.0]);
+    }
 
     #[test]
     fn dot_uses_every_number() {

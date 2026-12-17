@@ -1,5 +1,7 @@
+use crate::math::{dot, sigmoid_all};
 use crate::multi::{check_rows, standardize_columns, undo_scaling, weighted_sum};
 use crate::{Error, Standardized, Trainer};
+use std::ops::Range;
 
 /// Training stops when no theta would move by more than this, for a learning
 /// rate of 1. The thetas are then as good as more training could make them.
@@ -8,6 +10,10 @@ const SMALL_GRADIENT: f64 = 1e-8;
 const CHECK_EVERY: usize = 100;
 /// Below this gradient, the loss changes so little that rounding can hide it.
 const VISIBLE_GRADIENT: f64 = 1e-5;
+
+/// How many rows are calculated at a time. They fit in the fast memory of the
+/// processor.
+const BLOCK: usize = 1024;
 
 /// A model that answers yes or no, with one or several inputs:
 /// `probability = sigmoid(theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...)`
@@ -189,109 +195,142 @@ impl Trainer {
         self.check_learning_rate()?;
         let columns = standardize_columns(x, inputs)?;
 
-        let mut theta0 = 0.0;
-        let mut thetas = vec![0.0; inputs];
-        self.descend(&mut theta0, &mut thetas, &columns, y)?;
+        let data = Data {
+            columns: &columns,
+            y,
+        };
+        let mut thetas = self.descend_logistic(&data)?;
+        let mut theta0 = thetas.remove(0);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(LogisticModel { theta0, thetas })
     }
 
-    /// Gradient descent on the log loss, over the whole dataset.
+    /// Finds the thetas for standardized inputs, with gradient descent on the log
+    /// loss over the whole dataset. The first one is `theta0`.
     ///
     /// It uses the momentum of Nesterov: each step starts a bit further in the
     /// direction of the one before. This needs far fewer steps when the
     /// thetas learn at different speeds. If the momentum goes the wrong way, it
     /// starts again from zero.
-    fn descend(
-        &self,
-        theta0: &mut f64,
-        thetas: &mut [f64],
-        columns: &[Standardized],
-        y: &[f64],
-    ) -> Result<(), Error> {
-        let m = y.len() as f64;
+    fn descend_logistic(&self, data: &Data) -> Result<Vec<f64>, Error> {
+        let mut thetas = vec![0.0; data.columns.len() + 1];
         // The place where the next step starts: the thetas plus the momentum.
-        let mut start0 = *theta0;
-        let mut starts = thetas.to_vec();
+        let mut start = thetas.clone();
         let mut speed: f64 = 1.0;
-
-        // `start0 + starts[0] * x[0] + ...` for each row.
-        let mut sums = vec![0.0; y.len()];
-        let mut errors = vec![0.0; y.len()];
-        let mut gradients = vec![0.0; thetas.len()];
         // The loss at the last two checks, the older one first.
-        let mut losses = [mean_loss(&sums, y); 2];
+        let mut losses = [data.loss(&start); 2];
         let mut largest = f64::INFINITY;
 
         for iteration in 0..self.iterations {
+            let gradient = data.gradient(&start);
+            largest = gradient.iter().fold(0.0, |max, g| g.abs().max(max));
+            if largest < SMALL_GRADIENT {
+                return Ok(start);
+            }
             if iteration > 0 && iteration % CHECK_EVERY == 0 && largest > VISIBLE_GRADIENT {
-                let loss = mean_loss(&sums, y);
+                let loss = data.loss(&start);
                 check_progress(losses[1], loss)?;
                 losses = [losses[1], loss];
             }
 
-            for ((error, &sum), &y) in errors.iter_mut().zip(&sums).zip(y) {
-                *error = sigmoid(sum) - y;
-            }
-            let gradient0 = errors.iter().sum::<f64>() / m;
-            largest = gradient0.abs();
-            for (gradient, column) in gradients.iter_mut().zip(columns) {
-                let products = errors.iter().zip(&column.values).map(|(e, x)| e * x);
-                *gradient = products.sum::<f64>() / m;
-                largest = largest.max(gradient.abs());
-            }
-            if largest < SMALL_GRADIENT {
-                *theta0 = start0;
-                thetas.copy_from_slice(&starts);
-                return Ok(());
-            }
-
             // All gradients use the old thetas, so the thetas are updated
-            // simultaneously. `starts` keeps the size of each move for now.
-            let moved0 = start0 - self.learning_rate * gradient0 - *theta0;
-            *theta0 += moved0;
-            let mut uphill = gradient0 * moved0;
-            for ((theta, start), gradient) in thetas.iter_mut().zip(&mut starts).zip(&gradients) {
+            // simultaneously. `start` keeps the size of each move for now.
+            let mut uphill = 0.0;
+            for ((theta, start), gradient) in thetas.iter_mut().zip(&mut start).zip(&gradient) {
                 let moved = *start - self.learning_rate * gradient - *theta;
                 *theta += moved;
                 *start = moved;
                 uphill += gradient * moved;
             }
 
-            let next_speed = if uphill > 0.0 {
-                1.0
-            } else {
-                (1.0 + (1.0 + 4.0 * speed * speed).sqrt()) / 2.0
-            };
             let momentum = if uphill > 0.0 {
+                speed = 1.0;
                 0.0
             } else {
-                (speed - 1.0) / next_speed
+                let next = (1.0 + (1.0 + 4.0 * speed * speed).sqrt()) / 2.0;
+                let momentum = (speed - 1.0) / next;
+                speed = next;
+                momentum
             };
-            speed = next_speed;
-
-            start0 = *theta0 + momentum * moved0;
-            for (theta, start) in thetas.iter().zip(&mut starts) {
+            for (theta, start) in thetas.iter().zip(&mut start) {
                 *start = theta + momentum * *start;
             }
-            add_up(start0, &starts, columns, &mut sums);
         }
 
         if largest > VISIBLE_GRADIENT && self.iterations > 0 {
-            add_up(*theta0, thetas, columns, &mut sums);
-            check_progress(losses[0], mean_loss(&sums, y))?;
+            check_progress(losses[0], data.loss(&thetas))?;
         }
-        Ok(())
+        Ok(thetas)
     }
 }
 
-/// Calculates `theta0 + thetas[0] * x[0] + ...` for each row.
-fn add_up(theta0: f64, thetas: &[f64], columns: &[Standardized], sums: &mut [f64]) {
-    sums.fill(theta0);
-    for (theta, column) in thetas.iter().zip(columns) {
-        for (sum, x) in sums.iter_mut().zip(&column.values) {
-            *sum += theta * x;
+/// The standardized inputs and the answers.
+struct Data<'a> {
+    columns: &'a [Standardized],
+    y: &'a [f64],
+}
+
+impl Data<'_> {
+    /// The log loss for these thetas.
+    fn loss(&self, thetas: &[f64]) -> f64 {
+        let mut sum = 0.0;
+        for block in 0..self.blocks() {
+            self.with_block(block, thetas, |values, y, _| {
+                sum += values
+                    .iter()
+                    .zip(y)
+                    .map(|(&z, &y)| row_loss(z, y))
+                    .sum::<f64>();
+            });
         }
+        sum / self.y.len() as f64
+    }
+
+    /// How the log loss changes with each theta.
+    fn gradient(&self, thetas: &[f64]) -> Vec<f64> {
+        let mut gradient = vec![0.0; thetas.len()];
+        for block in 0..self.blocks() {
+            self.with_block(block, thetas, |values, y, rows| {
+                // The error of each row.
+                sigmoid_all(values);
+                for (value, y) in values.iter_mut().zip(y) {
+                    *value -= y;
+                }
+                gradient[0] += values.iter().sum::<f64>();
+                for (sum, column) in gradient[1..].iter_mut().zip(self.columns) {
+                    *sum += dot(values, &column.values[rows.clone()]);
+                }
+            });
+        }
+        for value in &mut gradient {
+            *value /= self.y.len() as f64;
+        }
+        gradient
+    }
+
+    fn blocks(&self) -> usize {
+        self.y.len().div_ceil(BLOCK)
+    }
+
+    /// Calculates `thetas[0] + thetas[1] * x[0] + ...` for each row of a block, and
+    /// gives it to `then` with the answers and the position of these rows.
+    fn with_block(
+        &self,
+        block: usize,
+        thetas: &[f64],
+        then: impl FnOnce(&mut [f64], &[f64], Range<usize>),
+    ) {
+        let start = block * BLOCK;
+        let rows = start..self.y.len().min(start + BLOCK);
+        let mut buffer = [0.0; BLOCK];
+        let values = &mut buffer[..rows.len()];
+        values.fill(thetas[0]);
+        for (theta, column) in thetas[1..].iter().zip(self.columns) {
+            for (value, x) in values.iter_mut().zip(&column.values[rows.clone()]) {
+                *value += theta * x;
+            }
+        }
+        then(values, &self.y[rows.clone()], rows);
     }
 }
 
@@ -323,11 +362,6 @@ fn row_loss(z: f64, y: f64) -> f64 {
     let z = if y == 1.0 { -z } else { z };
     // ln(1 + e^z)
     z.max(0.0) + (-z.abs()).exp().ln_1p()
-}
-
-fn mean_loss(sums: &[f64], y: &[f64]) -> f64 {
-    let total: f64 = sums.iter().zip(y).map(|(&z, &y)| row_loss(z, y)).sum();
-    total / y.len() as f64
 }
 
 #[cfg(test)]
