@@ -87,16 +87,9 @@ impl Trainer {
 
         let columns = standardize_columns(x, inputs)?;
 
-        let mut model = MultiModel {
-            theta0: 0.0,
-            thetas: vec![0.0; inputs],
-        };
-        for _ in 0..self.iterations {
-            gradient_step(&mut model, &columns, y, self.learning_rate);
-        }
-
-        undo_scaling(&mut model.theta0, &mut model.thetas, &columns)?;
-        Ok(model)
+        let (mut theta0, mut thetas) = self.descend_linear(&columns, y, None);
+        undo_scaling(&mut theta0, &mut thetas, &columns)?;
+        Ok(MultiModel { theta0, thetas })
     }
 }
 
@@ -117,11 +110,17 @@ pub(crate) fn standardize_columns<R: AsRef<[f64]>>(
     x: &[R],
     inputs: usize,
 ) -> Result<Vec<Standardized>, Error> {
-    (0..inputs)
-        .map(|index| {
-            let column: Vec<f64> = x.iter().map(|row| row.as_ref()[index]).collect();
-            standardize(&column).ok_or(Error::ConstantInput { index })
-        })
+    // Row by row, because this is how the data is stored.
+    let mut columns = vec![Vec::with_capacity(x.len()); inputs];
+    for row in x {
+        for (column, &value) in columns.iter_mut().zip(row.as_ref()) {
+            column.push(value);
+        }
+    }
+    columns
+        .into_iter()
+        .enumerate()
+        .map(|(index, column)| standardize(column).ok_or(Error::ConstantInput { index }))
         .collect()
 }
 
@@ -173,30 +172,6 @@ pub(crate) fn check_rows<R: AsRef<[f64]>>(x: &[R], y: &[f64]) -> Result<usize, E
     Ok(expected)
 }
 
-/// One step of gradient descent over the whole dataset.
-fn gradient_step(model: &mut MultiModel, columns: &[Standardized], y: &[f64], learning_rate: f64) {
-    let m = y.len() as f64;
-
-    // All errors are computed first, with the old thetas, so the thetas are
-    // updated simultaneously.
-    let mut errors: Vec<f64> = y.iter().map(|y| model.theta0 - y).collect();
-    for (theta, column) in model.thetas.iter().zip(columns) {
-        for (error, x) in errors.iter_mut().zip(&column.values) {
-            *error += theta * x;
-        }
-    }
-
-    model.theta0 -= learning_rate * (1.0 / m) * errors.iter().sum::<f64>();
-    for (theta, column) in model.thetas.iter_mut().zip(columns) {
-        let sum: f64 = errors
-            .iter()
-            .zip(&column.values)
-            .map(|(error, x)| error * x)
-            .sum();
-        *theta -= learning_rate * (1.0 / m) * sum;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +201,35 @@ mod tests {
         let multi = Trainer::new().fit_multi(&x.map(|v| [v]), &y).unwrap();
         assert!((single.theta0 - multi.theta0).abs() < 1e-9);
         assert!((single.theta1 - multi.thetas[0]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn makes_the_usual_steps_of_gradient_descent() {
+        let y = [5000.0, 2000.0, 4500.0, 7000.0, 1000.0];
+        let (rate, iterations) = (0.3, 25);
+        let trainer = Trainer::new().learning_rate(rate).iterations(iterations);
+        let found = trainer.fit_multi(&ROWS, &y).unwrap();
+
+        // The same steps, written as in the formula: each one reads all rows.
+        let columns = standardize_columns(&ROWS, 2).unwrap();
+        let (mut theta0, mut thetas) = (0.0, vec![0.0, 0.0]);
+        for _ in 0..iterations {
+            let errors: Vec<f64> = (0..y.len())
+                .map(|row| {
+                    let x = [columns[0].values[row], columns[1].values[row]];
+                    theta0 + thetas[0] * x[0] + thetas[1] * x[1] - y[row]
+                })
+                .collect();
+            theta0 -= rate * errors.iter().sum::<f64>() / 5.0;
+            for (theta, column) in thetas.iter_mut().zip(&columns) {
+                let sum: f64 = errors.iter().zip(&column.values).map(|(e, x)| e * x).sum();
+                *theta -= rate * sum / 5.0;
+            }
+        }
+        undo_scaling(&mut theta0, &mut thetas, &columns).unwrap();
+        assert!((found.theta0 - theta0).abs() < 1e-8);
+        assert!((found.thetas[0] - thetas[0]).abs() < 1e-12);
+        assert!((found.thetas[1] - thetas[1]).abs() < 1e-9);
     }
 
     #[test]

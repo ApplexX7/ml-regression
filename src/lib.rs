@@ -30,8 +30,10 @@
 mod error;
 #[cfg(feature = "csv")]
 mod file;
+mod linear;
 mod logistic;
 mod loss;
+mod math;
 mod multi;
 #[cfg(feature = "plot")]
 mod plot;
@@ -156,22 +158,19 @@ impl Trainer {
     /// The returned model is converted back, so it works directly on the
     /// original units.
     ///
-    /// All iterations are always run; there is no convergence check.
+    /// The data is read only once, to calculate a few means that all the
+    /// iterations use. Training therefore stays fast with many points.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
         check_data(x, y)?;
         self.check_learning_rate()?;
 
-        let Standardized { values, mean, std } = standardize(x).ok_or(Error::ConstantX)?;
-
-        let mut model = Model::default();
-        for _ in 0..self.iterations {
-            model = gradient_step(model, &values, y, self.learning_rate);
-        }
+        let column = standardize(x.to_vec()).ok_or(Error::ConstantX)?;
+        let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, None);
 
         // Undo the scaling:
         // t0 + t1 * (x - mean) / std  ==  (t0 - t1 * mean / std) + (t1 / std) * x
-        let theta1 = model.theta1 / std;
-        let theta0 = model.theta0 - theta1 * mean;
+        let theta1 = scaled[0] / column.std;
+        let theta0 = scaled0 - theta1 * column.mean;
         if !theta0.is_finite() || !theta1.is_finite() {
             return Err(Error::Diverged);
         }
@@ -221,35 +220,17 @@ struct Standardized {
 
 /// Rescales values to mean 0 and standard deviation 1.
 /// Returns `None` if they are all identical.
-fn standardize(values: &[f64]) -> Option<Standardized> {
+fn standardize(mut values: Vec<f64>) -> Option<Standardized> {
     if values.iter().all(|&v| v == values[0]) {
         return None;
     }
     let m = values.len() as f64;
     let mean = values.iter().sum::<f64>() / m;
     let std = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / m).sqrt();
-    let values = values.iter().map(|v| (v - mean) / std).collect();
+    for v in &mut values {
+        *v = (*v - mean) / std;
+    }
     Some(Standardized { values, mean, std })
-}
-
-/// One step of gradient descent over the whole dataset.
-fn gradient_step(model: Model, x: &[f64], y: &[f64], learning_rate: f64) -> Model {
-    let m = x.len() as f64;
-    let mut sum0 = 0.0;
-    let mut sum1 = 0.0;
-    for (&xi, &yi) in x.iter().zip(y) {
-        let error = model.estimate(xi) - yi;
-        sum0 += error;
-        sum1 += error * xi;
-    }
-    let tmp_theta0 = learning_rate * (1.0 / m) * sum0;
-    let tmp_theta1 = learning_rate * (1.0 / m) * sum1;
-
-    // Both sums used the old model, so this updates the thetas simultaneously.
-    Model {
-        theta0: model.theta0 - tmp_theta0,
-        theta1: model.theta1 - tmp_theta1,
-    }
 }
 
 #[cfg(test)]
