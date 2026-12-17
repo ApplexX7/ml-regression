@@ -1,6 +1,8 @@
 use crate::linear::mean_products;
 use crate::math::{dot, sigmoid_all};
-use crate::multi::{check_rows, scale_like, standardize_columns, undo_scaling, weighted_sum};
+use crate::multi::{
+    check_rows, input_effects, scale_like, standardize_columns, undo_scaling, weighted_sum,
+};
 use crate::{Error, Losses, Split, Standardized, Trainer};
 use std::num::NonZeroUsize;
 use std::ops::Range;
@@ -122,6 +124,16 @@ impl LogisticModel {
             sum += row_loss(z, y);
         }
         Ok(sum / y.len() as f64)
+    }
+
+    /// How much each input counts, like [`MultiModel::input_effects`].
+    ///
+    /// The numbers have no unit, but can be compared with each other. A positive one
+    /// makes yes more likely when the input grows, and a negative one less likely.
+    ///
+    /// [`MultiModel::input_effects`]: crate::MultiModel::input_effects
+    pub fn input_effects<R: AsRef<[f64]>>(&self, x: &[R]) -> Result<Vec<f64>, Error> {
+        input_effects(&self.thetas, x)
     }
 }
 

@@ -53,6 +53,33 @@ impl MultiModel {
         r_squared(&self.estimate_all(x)?, y)
     }
 
+    /// How much each input counts, in the same order as the inputs: how much the
+    /// estimate changes when the input grows by a typical amount (its standard
+    /// deviation in `x`).
+    ///
+    /// The thetas cannot be compared with each other, because an input in meters has a
+    /// smaller one than the same input in kilometers. These numbers can: they are all in
+    /// the unit of `y`. An input with a number close to 0 hardly matters, and a negative
+    /// one lowers the estimate.
+    ///
+    /// If two inputs say almost the same, such as the size of a home and its number of
+    /// rooms, they share their effect in a way that means little.
+    ///
+    /// ```
+    /// use ml_regression::MultiModel;
+    ///
+    /// // 2 for each square meter, and 5 for each room.
+    /// let model = MultiModel { theta0: 0.0, thetas: vec![2.0, 5.0] };
+    /// let homes = [[30.0, 1.0], [50.0, 3.0]];
+    ///
+    /// // The sizes vary much more than the rooms, so they count more.
+    /// assert_eq!(model.input_effects(&homes)?, [20.0, 5.0]);
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn input_effects<R: AsRef<[f64]>>(&self, x: &[R]) -> Result<Vec<f64>, Error> {
+        input_effects(&self.thetas, x)
+    }
+
     fn estimate_all<R: AsRef<[f64]>>(&self, x: &[R]) -> Result<Vec<f64>, Error> {
         x.iter().map(|row| self.estimate(row.as_ref())).collect()
     }
@@ -208,6 +235,21 @@ pub(crate) fn scale_like<R: AsRef<[f64]>>(
     Ok(scaled.collect())
 }
 
+/// Each theta times the standard deviation of its input.
+pub(crate) fn input_effects<R: AsRef<[f64]>>(thetas: &[f64], x: &[R]) -> Result<Vec<f64>, Error> {
+    let found = check_rows(x, &vec![0.0; x.len()])?;
+    if found != thetas.len() {
+        return Err(Error::InputCountMismatch {
+            expected: thetas.len(),
+            found,
+        });
+    }
+    let columns = to_columns(x, found).into_iter().zip(thetas);
+    // An input that never changes has no effect.
+    let effects = columns.map(|(x, theta)| standardize(x).map_or(0.0, |x| theta * x.std));
+    Ok(effects.collect())
+}
+
 /// Converts thetas learned on standardized inputs back to the original units,
 /// as in `Trainer::fit` but for each input.
 pub(crate) fn undo_scaling(
@@ -361,6 +403,35 @@ mod tests {
         assert_eq!(
             fit(&[vec![1.0], vec![2.0]], &[1.0, f64::INFINITY]),
             Error::NonFiniteInput
+        );
+    }
+
+    #[test]
+    fn the_effects_do_not_depend_on_the_units() {
+        let y = [5000.0, 2000.0, 4500.0, 7000.0, 1000.0];
+        let meters = ROWS.map(|[km, age]| [km * 1000.0, age]);
+        let effects = |x: &[[f64; 2]]| {
+            let model = Trainer::new().fit_multi(x, &y).unwrap();
+            model.input_effects(x).unwrap()
+        };
+        for (a, b) in effects(&ROWS).iter().zip(effects(&meters)) {
+            assert!((a / b - 1.0).abs() < 1e-9, "{a} {b}");
+        }
+        let thetas = [2.0, 3.0];
+        assert_eq!(
+            input_effects(&thetas, &[[1.0, 4.0], [3.0, 4.0]]),
+            Ok(vec![2.0, 0.0])
+        );
+        assert_eq!(
+            input_effects(&thetas, &[[1.0], [3.0]]),
+            Err(Error::InputCountMismatch {
+                expected: 2,
+                found: 1
+            })
+        );
+        assert_eq!(
+            input_effects::<[f64; 2]>(&thetas, &[]),
+            Err(Error::NotEnoughData)
         );
     }
 
