@@ -196,7 +196,10 @@ impl Trainer {
     ///
     /// The first value is the one before training, when every probability is 0.5.
     /// Then there is one per iteration, until the model does not get better
-    /// anymore. Training is slower than without the losses.
+    /// anymore.
+    ///
+    /// Training is 2 to 3 times slower than with [`Trainer::fit_logistic`]. If you
+    /// only need the last loss, use that one and [`LogisticModel::log_loss`].
     ///
     /// ```
     /// use ml_regression::Trainer;

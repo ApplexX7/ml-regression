@@ -20,6 +20,38 @@
 //! To answer yes or no instead of estimating a number, see
 //! [`Trainer::fit_logistic`] and [`LogisticModel`].
 //!
+//! # The loss of a model
+//!
+//! There are two ways to get it:
+//!
+//! - **Only the last one**: train as usual, then ask the model. This is the fastest.
+//!   See [`Model::loss`], [`MultiModel::loss`] and [`LogisticModel::log_loss`].
+//! - **The one of every step**, to see how the model learns: train with
+//!   [`Trainer::fit_with_losses`], [`Trainer::fit_multi_with_losses`] or
+//!   [`Trainer::fit_logistic_with_losses`].
+//!
+//! Both give the same model. For linear regression, both take the same time. For
+//! logistic regression, the loss of every step makes training 2 to 3 times slower,
+//! because each one needs all the rows.
+//!
+//! ```
+//! use ml_regression::Trainer;
+//!
+//! let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+//! let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+//!
+//! // Only the last one.
+//! let model = Trainer::new().fit_logistic(&visits, &bought)?;
+//! println!("log loss: {}", model.log_loss(&visits, &bought)?);
+//!
+//! // The one of every step.
+//! let (model, losses) = Trainer::new().fit_logistic_with_losses(&visits, &bought)?;
+//! for (step, loss) in losses.iter().enumerate() {
+//!     println!("step {step}: {loss}");
+//! }
+//! # Ok::<(), ml_regression::Error>(())
+//! ```
+//!
 //! # Optional features
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
@@ -180,6 +212,8 @@ impl Trainer {
     /// is the one before training, and then there is one per iteration. The list
     /// is shorter than the number of iterations if training stops earlier,
     /// because nothing changes anymore.
+    ///
+    /// For the last loss only, use [`Trainer::fit`] and [`Model::loss`].
     ///
     /// ```
     /// use ml_regression::Trainer;
