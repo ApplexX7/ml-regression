@@ -1,4 +1,6 @@
 use crate::{Error, Model, check_data};
+use plotters::coord::Shift;
+use plotters::coord::types::RangedCoordf64;
 use plotters::prelude::*;
 use std::ops::Range;
 
@@ -8,6 +10,12 @@ const LINE_COLOR: RGBColor = RGBColor(244, 114, 48);
 const TITLE_COLOR: RGBColor = RGBColor(25, 25, 25);
 const TEXT_COLOR: RGBColor = RGBColor(102, 102, 102);
 const GRID_COLOR: RGBColor = RGBColor(230, 230, 230);
+
+type Canvas<'a> = DrawingArea<SVGBackend<'a>, Shift>;
+type Chart<'a> = ChartContext<'a, SVGBackend<'a>, Cartesian2d<RangedCoordf64, RangedCoordf64>>;
+type Failure = Box<dyn std::error::Error>;
+/// The range of an axis, and a function that writes its numbers.
+type Axis<'a> = (Range<f64>, &'a dyn Fn(&f64) -> String);
 
 /// Draws data points and the regression line as an SVG image.
 ///
@@ -77,7 +85,7 @@ impl Plot {
         x: &[f64],
         y: &[f64],
         model: Option<&Model>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Failure> {
         let x_axis = axis(x.iter().copied())?;
         // The line goes from the lowest to the highest x.
         let line = model.map(|model| {
@@ -89,25 +97,11 @@ impl Plot {
         let y_axis = axis(y.iter().copied().chain(line_y))?;
 
         let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
-        root.fill(&WHITE)?;
-        let mut chart = ChartBuilder::on(&root)
-            .caption(&self.title, ("sans-serif", 24, &TITLE_COLOR))
-            .margin(20)
-            .x_label_area_size(50)
-            .y_label_area_size(70)
-            .build_cartesian_2d(x_axis.clone(), y_axis.clone())?;
-
-        chart
-            .configure_mesh()
-            .x_desc(&self.x_label)
-            .y_desc(&self.y_label)
-            .x_label_formatter(&|v| tick(*v, &x_axis))
-            .y_label_formatter(&|v| tick(*v, &y_axis))
-            .label_style(("sans-serif", 14, &TEXT_COLOR))
-            .axis_style(GRID_COLOR)
-            .bold_line_style(GRID_COLOR)
-            .light_line_style(TRANSPARENT)
-            .draw()?;
+        let mut chart = self.chart(
+            &root,
+            (x_axis.clone(), &|v| tick(*v, &x_axis)),
+            (y_axis.clone(), &|v| tick(*v, &y_axis)),
+        )?;
 
         // A white ring keeps overlapping points readable.
         for (radius, color) in [(7, WHITE), (5, POINT_COLOR)] {
@@ -134,17 +128,50 @@ impl Plot {
             } else {
                 SeriesLabelPosition::UpperLeft
             };
-            chart
-                .configure_series_labels()
-                .position(position)
-                .label_font(("sans-serif", 14, &TEXT_COLOR))
-                .background_style(WHITE)
-                .draw()?;
+            legend(&mut chart, position)?;
         }
 
         root.present()?;
         Ok(())
     }
+
+    /// Draws the title, the axes and the grid.
+    fn chart<'a>(
+        &self,
+        root: &Canvas<'a>,
+        (x_axis, x_text): Axis,
+        (y_axis, y_text): Axis,
+    ) -> Result<Chart<'a>, Failure> {
+        root.fill(&WHITE)?;
+        let mut chart = ChartBuilder::on(root)
+            .caption(&self.title, ("sans-serif", 24, &TITLE_COLOR))
+            .margin(20)
+            .x_label_area_size(50)
+            .y_label_area_size(70)
+            .build_cartesian_2d(x_axis, y_axis)?;
+        chart
+            .configure_mesh()
+            .x_desc(&self.x_label)
+            .y_desc(&self.y_label)
+            .x_label_formatter(&x_text)
+            .y_label_formatter(&y_text)
+            .label_style(("sans-serif", 14, &TEXT_COLOR))
+            .axis_style(GRID_COLOR)
+            .bold_line_style(GRID_COLOR)
+            .light_line_style(TRANSPARENT)
+            .draw()?;
+        Ok(chart)
+    }
+}
+
+fn legend(chart: &mut Chart, position: SeriesLabelPosition) -> Result<(), Failure> {
+    chart
+        .configure_series_labels()
+        .position(position)
+        .label_font(("sans-serif", 14, &TEXT_COLOR))
+        .background_style(WHITE)
+        .draw()?;
+    Ok(())
 }
 
 /// The range of an axis: all the values, with 5% of space on both sides.
