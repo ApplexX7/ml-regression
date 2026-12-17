@@ -544,6 +544,9 @@ let trainer = Trainer::new()
   usually do not need to set it.
 - `iterations` is the largest number of steps, 10,000 by default. Training stops
   earlier when the model does not change or get better anymore.
+- `regularization` keeps the model simple, against overfitting. It is off by default.
+  The [documentation](https://docs.rs/ml-regression/latest/ml_regression/#is-the-model-good)
+  explains how to see if you need it.
 - `threads` is the number of processor cores for logistic regression. By default, it
   uses up to 4 if there is a lot of data. The result is the same with any number.
 
