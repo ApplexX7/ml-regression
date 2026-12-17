@@ -777,5 +777,3 @@ What we plan to add next:
   measure the model and draw its graphs, without writing code
 - [ ] Edit the data in a table, inside the app
 - [ ] More machine learning models
-
-[↑ Back to the contents](#contents)
