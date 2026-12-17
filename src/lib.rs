@@ -79,6 +79,8 @@ pub use multi::MultiModel;
 #[cfg(feature = "plot")]
 pub use plot::Plot;
 
+use std::num::NonZeroUsize;
+
 /// The two parameters of the line `y = theta0 + theta1 * x`.
 /// The default is an untrained model: both are 0.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -151,6 +153,8 @@ pub struct Trainer {
     /// `None` until the user chooses one.
     learning_rate: Option<f64>,
     iterations: usize,
+    /// `None` to choose it from the size of the data.
+    threads: Option<NonZeroUsize>,
 }
 
 /// The learning rate of linear regression, if the user does not choose one.
@@ -163,6 +167,7 @@ impl Default for Trainer {
         Self {
             learning_rate: None,
             iterations: 10_000,
+            threads: None,
         }
     }
 }
@@ -189,6 +194,17 @@ impl Trainer {
     /// Sets how many steps are made. With 0 the model stays untrained.
     pub fn iterations(mut self, iterations: usize) -> Self {
         self.iterations = iterations;
+        self
+    }
+
+    /// Sets how many processor cores logistic regression may use.
+    ///
+    /// By default, it uses several only if there is enough data to make it faster.
+    /// The result is exactly the same with any number. 0 means the default.
+    ///
+    /// Linear regression does not need this: it is already fast on one core.
+    pub fn threads(mut self, threads: usize) -> Self {
+        self.threads = NonZeroUsize::new(threads);
         self
     }
 

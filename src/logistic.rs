@@ -2,7 +2,11 @@ use crate::linear::mean_products;
 use crate::math::{dot, sigmoid_all};
 use crate::multi::{check_rows, standardize_columns, undo_scaling, weighted_sum};
 use crate::{Error, Standardized, Trainer};
+use std::num::NonZeroUsize;
 use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
 
 /// Training stops when no theta would move by more than this, for a learning
 /// rate of 1. The thetas are then as good as more training could make them.
@@ -15,6 +19,13 @@ const VISIBLE_GRADIENT: f64 = 1e-5;
 /// How many rows are calculated at a time. They fit in the fast memory of the
 /// processor.
 const BLOCK: usize = 1024;
+
+/// How many numbers a thread needs at least, to be worth it.
+const NUMBERS_PER_THREAD: usize = 300_000;
+/// The sigmoid of a row takes about as long as this many inputs.
+const COST_OF_A_ROW: usize = 6;
+/// More threads than this wait for the memory most of the time.
+const MOST_THREADS: usize = 4;
 
 /// A model that answers yes or no, with one or several inputs:
 /// `probability = sigmoid(theta0 + thetas[0] * x[0] + thetas[1] * x[1] + ...)`
@@ -243,7 +254,13 @@ impl Trainer {
             columns: &columns,
             y,
         };
-        let mut thetas = self.descend_logistic(&data, losses)?;
+        let threads = self
+            .threads
+            .map_or_else(|| data.useful_threads(), NonZeroUsize::get)
+            .min(data.blocks());
+        let mut thetas = data.with_gradient(threads, |gradient| {
+            self.descend_logistic(&data, gradient, losses)
+        })?;
         let mut theta0 = thetas.remove(0);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(LogisticModel { theta0, thetas })
@@ -262,6 +279,7 @@ impl Trainer {
     fn descend_logistic(
         &self,
         data: &Data,
+        gradient: &mut dyn FnMut(&[f64]) -> Vec<f64>,
         mut history: Option<&mut Vec<f64>>,
     ) -> Result<Vec<f64>, Error> {
         let learning_rate = self
@@ -279,7 +297,7 @@ impl Trainer {
         }
 
         for iteration in 0..self.iterations {
-            let gradient = data.gradient(&start);
+            let gradient = gradient(&start);
             largest = gradient.iter().fold(0.0, |max, g| g.abs().max(max));
             if largest < SMALL_GRADIENT {
                 return Ok(start);
@@ -346,26 +364,98 @@ impl Data<'_> {
         sum / self.y.len() as f64
     }
 
-    /// How the log loss changes with each theta.
-    fn gradient(&self, thetas: &[f64]) -> Vec<f64> {
-        let mut gradient = vec![0.0; thetas.len()];
-        for block in 0..self.blocks() {
-            self.with_block(block, thetas, |values, y, rows| {
-                // The error of each row.
-                sigmoid_all(values);
-                for (value, y) in values.iter_mut().zip(y) {
-                    *value -= y;
+    /// Gives to `then` a function that calculates how the log loss changes with
+    /// each theta.
+    ///
+    /// The function shares the blocks of rows between the threads, which wait for
+    /// the next call in between. The sums of the blocks are always added in the same
+    /// order, so the number of threads does not change the result.
+    fn with_gradient<T>(
+        &self,
+        threads: usize,
+        then: impl FnOnce(&mut dyn FnMut(&[f64]) -> Vec<f64>) -> T,
+    ) -> T {
+        let next_block = AtomicUsize::new(0);
+        // Calculates blocks until there are none left.
+        let work = |thetas: &[f64]| -> Vec<(usize, Vec<f64>)> {
+            std::iter::from_fn(|| {
+                let block = next_block.fetch_add(1, Ordering::Relaxed);
+                (block < self.blocks()).then(|| (block, self.block_gradient(block, thetas)))
+            })
+            .collect()
+        };
+
+        thread::scope(|scope| {
+            let helpers: Vec<_> = (1..threads)
+                .map(|_| {
+                    let (start, thetas) = mpsc::channel::<Arc<[f64]>>();
+                    // One channel for each helper: if it stops, waiting for its
+                    // result fails, and does not last forever.
+                    let (done, results) = mpsc::channel();
+                    let work = &work;
+                    scope.spawn(move || {
+                        // Ends when the other side of the channel is gone.
+                        for thetas in thetas {
+                            if done.send(work(&thetas)).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    (start, results)
+                })
+                .collect();
+
+            then(&mut |thetas| {
+                next_block.store(0, Ordering::Relaxed);
+                if !helpers.is_empty() {
+                    let thetas: Arc<[f64]> = thetas.into();
+                    for (start, _) in &helpers {
+                        start.send(Arc::clone(&thetas)).expect("the thread runs");
+                    }
                 }
-                gradient[0] += values.iter().sum::<f64>();
-                for (sum, column) in gradient[1..].iter_mut().zip(self.columns) {
-                    *sum += dot(values, &column.values[rows.clone()]);
+                let mut blocks = work(thetas);
+                for (_, results) in &helpers {
+                    blocks.extend(results.recv().expect("the thread runs"));
                 }
-            });
-        }
-        for value in &mut gradient {
-            *value /= self.y.len() as f64;
-        }
+                blocks.sort_unstable_by_key(|(block, _)| *block);
+
+                let mut gradient = vec![0.0; thetas.len()];
+                for (_, sums) in &blocks {
+                    for (total, sum) in gradient.iter_mut().zip(sums) {
+                        *total += sum;
+                    }
+                }
+                for value in &mut gradient {
+                    *value /= self.y.len() as f64;
+                }
+                gradient
+            })
+        })
+    }
+
+    /// The part of the gradient that comes from one block of rows.
+    fn block_gradient(&self, block: usize, thetas: &[f64]) -> Vec<f64> {
+        let mut gradient = Vec::with_capacity(thetas.len());
+        self.with_block(block, thetas, |values, y, rows| {
+            // The error of each row.
+            sigmoid_all(values);
+            for (value, y) in values.iter_mut().zip(y) {
+                *value -= y;
+            }
+            gradient.push(values.iter().sum());
+            for column in self.columns {
+                gradient.push(dot(values, &column.values[rows.clone()]));
+            }
+        });
         gradient
+    }
+
+    /// How many threads make this data faster. Starting and waiting for them takes
+    /// longer than it saves if there is little data.
+    fn useful_threads(&self) -> usize {
+        let numbers = self.y.len() * (self.columns.len() + COST_OF_A_ROW);
+        let cores = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        (numbers / NUMBERS_PER_THREAD).clamp(1, cores.min(MOST_THREADS))
     }
 
     /// The largest learning rate that always works, or a bit less.
@@ -512,6 +602,20 @@ mod tests {
         let short = trainer.iterations(3);
         let (_, losses) = short.fit_logistic_with_losses(&x, &PASSED).unwrap();
         assert_eq!(losses.len(), 4);
+    }
+
+    #[test]
+    fn threads_do_not_change_the_result() {
+        // Several blocks of rows, and the last one is not full.
+        let x: Vec<[f64; 2]> = (0..5000)
+            .map(|i| [f64::from(i % 97), f64::from(i % 31)])
+            .collect();
+        let y: Vec<f64> = (0..5000).map(|i| f64::from(i % 97 + i % 13 > 50)).collect();
+        let fit = |threads| Trainer::new().threads(threads).fit_logistic(&x, &y);
+        let expected = fit(1).unwrap();
+        for threads in [0, 2, 3, 8, 100] {
+            assert_eq!(fit(threads).unwrap(), expected, "{threads} threads");
+        }
     }
 
     #[test]
