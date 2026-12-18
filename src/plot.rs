@@ -3,6 +3,7 @@ use crate::logistic::check_answers;
 use crate::multi::check_rows;
 use crate::{Error, LogisticModel, Losses, Model, MultiModel, Split, check_data};
 mod curve;
+mod scores;
 mod three;
 
 use plotters::coord::Shift;
@@ -60,6 +61,8 @@ type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 ///   for the training data and one for new data
 /// - [`polynomial_test_to_svg`](Plot::polynomial_test_to_svg): the same for the curve of a
 ///   polynomial regression
+/// - [`scores_to_svg`](Plot::scores_to_svg): the scores of several choices in a
+///   cross-validation
 /// - [`effects_to_svg`](Plot::effects_to_svg): how much each input counts
 ///
 /// And in 3D, for two inputs or two thetas:
