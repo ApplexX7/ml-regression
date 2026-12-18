@@ -87,6 +87,7 @@ Click a row to open or close it.
 - ✅ [Logistic regression](#logistic-regression)
 - 📏 [Measure a linear model](#measure-a-linear-model)
 - 🎯 [Measure a logistic model](#measure-a-logistic-model)
+- 🔁 [Test on new data](#test-on-new-data)
 - 📉 [See the loss during training](#see-the-loss-during-training)
 - 🖼️ [Draw graphs](#draw-graphs)
 - 🎛️ [Change the settings](#change-the-settings)
@@ -517,6 +518,36 @@ fn main() -> Result<(), Error> {
 The five losses for linear regression do not fit here, because they measure the
 distance between two numbers.
 
+### Test on new data
+
+A model can be good on its training data and bad on new data.
+Cross-validation finds out: it cuts the data into parts, and tests on each of them
+once, with a model that has never seen it.
+
+```rust
+use ml_regression::{Error, Folds, Loss, Trainer};
+
+fn main() -> Result<(), Error> {
+    let sizes = [30.0, 42.0, 50.0, 58.0, 65.0, 71.0, 80.0, 88.0, 95.0, 120.0];
+    let prices = [105.0, 140.0, 158.0, 190.0, 201.0, 228.0, 251.0, 270.0, 302.0, 371.0];
+
+    let errors = Folds::new(&sizes, &prices, 5)?.scores(|data| {
+        let model = Trainer::new().fit(&data.train_x, &data.train_y)?;
+        model.loss(Loss::Mae, &data.test_x, &data.test_y)
+    })?;
+    println!("{errors:.1}"); // the mean of the 5 errors ± their deviation
+    Ok(())
+}
+```
+
+- It works with all the models, and with any score or loss.
+- For yes or no, use `Folds::balanced`: each part then has the same share of yes.
+- To find the best degree or regularization, compare the mean for each one. The
+  [documentation of `Folds`](https://docs.rs/ml-regression/latest/ml_regression/struct.Folds.html)
+  has an example.
+
+For one quick test, `Split` keeps some rows apart, such as 20%.
+
 ### See the loss during training
 
 There are two ways to get the loss of a model. Both give the same model:
@@ -557,6 +588,7 @@ file or show on a web page:
 - `polynomial_to_svg`: the data and the curve of a polynomial regression
 - `logistic_to_svg`: the data and the S-curve of a logistic regression with one input
 - `loss_to_svg`: how the loss goes down during training, for all the models
+- `scores_to_svg`: the scores of several choices, to find the best one
 - In 3D: `plane_3d_to_svg` and `logistic_3d_to_svg` draw a model with two inputs as a
   surface, and `loss_3d_to_svg` draws the loss as a bowl, with the path of the training
 - `data_color` and `model_color` change the colors, with a name such as `teal` or a
@@ -712,6 +744,7 @@ ml-regression
 │   ├── logistic.rs      Logistic regression: the model, its scores and its training
 │   ├── loss.rs          The five losses
 │   ├── split.rs         Training data and test data, to find overfitting
+│   ├── folds.rs         Cross-validation: a test on each part of the data
 │   ├── math.rs          Fast calculations on long lists of numbers
 │   ├── file.rs          CSV files and saved models
 │   ├── plot.rs          The graphs as SVG images

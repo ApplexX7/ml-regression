@@ -47,6 +47,15 @@ pub enum Error {
     /// The share of rows for the test is not between 0 and 1. Only for
     /// [`Split`](crate::Split).
     InvalidTestShare,
+    /// A cross-validation cannot have this number of parts: it is below 2, or there are
+    /// too few rows for it. Only for [`Folds`](crate::Folds).
+    InvalidFolds {
+        /// The number of parts chosen.
+        count: usize,
+        /// The highest number for this data. Below 2, there are too few rows for a
+        /// cross-validation.
+        highest: usize,
+    },
     /// The degree of the curve is 0, or too high for the data: there are too few
     /// different values of `x`, or one of them is very far from the others. Only for
     /// [`Trainer::fit_polynomial`](crate::Trainer::fit_polynomial).
@@ -118,6 +127,14 @@ impl fmt::Display for Error {
             Error::InvalidTestShare => write!(
                 f,
                 "the share of rows for the test must be between 0 and 1, such as 0.2"
+            ),
+            Error::InvalidFolds { highest: 0..2, .. } => write!(
+                f,
+                "there are too few rows to cut the data into parts for a cross-validation"
+            ),
+            Error::InvalidFolds { count, highest } => write!(
+                f,
+                "{count} parts are not possible: for this data, choose a number from 2 to {highest}"
             ),
             Error::InvalidDegree { degree, highest } => write!(
                 f,

@@ -26,6 +26,9 @@ use crate::Error;
 /// # Ok::<(), ml_regression::Error>(())
 /// ```
 ///
+/// With little data, one test depends a lot on luck. For several tests, see
+/// [`Folds`](crate::Folds).
+///
 /// If you already have two sets of data, fill the fields yourself.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Split<X> {
@@ -114,7 +117,7 @@ pub struct Losses {
 }
 
 /// The numbers from 0 to `count - 1` in a random order (Fisher-Yates).
-fn shuffled(count: usize, seed: u64) -> Vec<usize> {
+pub(crate) fn shuffled(count: usize, seed: u64) -> Vec<usize> {
     let mut state = seed;
     // SplitMix64, a small generator of random numbers.
     let mut random = || {

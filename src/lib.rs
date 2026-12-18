@@ -89,7 +89,9 @@
 //! For linear regression, compare [`MultiModel::r_squared`] or [`MultiModel::loss`].
 //! For logistic regression, compare [`LogisticModel::accuracy`] or
 //! [`LogisticModel::log_loss`]. With only a few test rows, the scores depend a lot on
-//! which rows these are: try other ones with [`Split::with_seed`].
+//! which rows these are. Cross-validation solves this: [`Folds`] cuts the data into parts,
+//! and tests on each of them once. It also finds the best settings, such as the degree of a
+//! curve or the strength of the regularization.
 //!
 //! Overfitting is rare with many rows and few inputs. It is likely when there are almost
 //! as many inputs as rows, or with a curve of a high degree.
@@ -104,6 +106,8 @@
 //! - `Plot::polynomial_test_to_svg`: the curve of a polynomial regression, with a color
 //!   for each part. A curve that overfits goes through the training data, but far from the
 //!   new data.
+//! - `Plot::scores_to_svg`: the scores of several choices, such as the degrees of a curve.
+//!   It shows which one is the best, and where overfitting starts.
 //! - `Plot::effects_to_svg`: how much each input counts, from
 //!   [`MultiModel::input_effects`] or [`LogisticModel::input_effects`]. It shows if the
 //!   model relies on one input only, and which inputs you could leave out.
@@ -123,6 +127,7 @@ mod color;
 mod error;
 #[cfg(feature = "csv")]
 mod file;
+mod folds;
 mod linear;
 mod logistic;
 mod loss;
@@ -138,6 +143,7 @@ pub use color::Color;
 pub use error::Error;
 #[cfg(feature = "csv")]
 pub use file::{FileError, csv_columns, read_csv, read_csv_multi};
+pub use folds::{Folds, Scores};
 pub use logistic::{ConfusionMatrix, LogisticModel};
 pub use loss::Loss;
 pub use multi::MultiModel;
