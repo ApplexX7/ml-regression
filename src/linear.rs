@@ -112,18 +112,18 @@ impl Trainer {
     /// theta[i] -= learning_rate * mean((estimate - y) * x[i])
     /// ```
     ///
-    /// With regularization, each step then divides `theta[i]` by the same number, which
-    /// pulls it towards 0. Unlike a larger gradient, this works with any strength.
+    /// `strengths` is the regularization of each theta. Each step then also divides
+    /// `theta[i]` by a number that depends on it, which pulls it towards 0. Unlike a larger gradient, this works with any strength.
     pub(crate) fn descend_linear(
         &self,
         columns: &[Standardized],
         y: &[f64],
+        strengths: &[f64],
         test: Option<&TestSummary>,
         mut losses: Option<&mut Losses>,
         mut path: Option<&mut Vec<Vec<f64>>>,
     ) -> (f64, Vec<f64>) {
         let learning_rate = self.learning_rate.unwrap_or(LEARNING_RATE);
-        let shrink = 1.0 + learning_rate * self.regularization;
         let count = columns.len();
         let summary = Summary::new(columns, y);
         let mut theta0 = 0.0;
@@ -160,7 +160,8 @@ impl Trainer {
             // All gradients use the old thetas, so the thetas are updated
             // simultaneously.
             let mut changed = update(&mut theta0, gradient0, learning_rate, 1.0);
-            for (theta, gradient) in thetas.iter_mut().zip(&gradients) {
+            for ((theta, gradient), strength) in thetas.iter_mut().zip(&gradients).zip(strengths) {
+                let shrink = 1.0 + learning_rate * strength;
                 changed |= update(theta, *gradient, learning_rate, shrink);
             }
             // All the next steps would give exactly the same thetas.

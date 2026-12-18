@@ -47,6 +47,14 @@ pub enum Error {
     /// The share of rows for the test is not between 0 and 1. Only for
     /// [`Split`](crate::Split).
     InvalidTestShare,
+    /// The degree of the curve is 0, or too high for the data. Only for
+    /// [`Trainer::fit_polynomial`](crate::Trainer::fit_polynomial).
+    InvalidDegree {
+        /// The degree chosen.
+        degree: usize,
+        /// The highest degree for this data.
+        highest: usize,
+    },
     /// The learning rate is not a finite number greater than 0.
     InvalidLearningRate,
     /// The regularization is not a finite number, or is below 0.
@@ -109,6 +117,10 @@ impl fmt::Display for Error {
             Error::InvalidTestShare => write!(
                 f,
                 "the share of rows for the test must be between 0 and 1, such as 0.2"
+            ),
+            Error::InvalidDegree { degree, highest } => write!(
+                f,
+                "the degree {degree} is not possible: for this data, choose one from 1 to {highest}"
             ),
             Error::InvalidLearningRate => write!(
                 f,

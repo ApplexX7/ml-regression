@@ -1,4 +1,5 @@
-//! A machine learning library: linear, multiple linear and logistic regression.
+//! A machine learning library: linear, multiple linear, polynomial and logistic
+//! regression.
 //!
 //! ```
 //! use ml_regression::Trainer;
@@ -13,8 +14,9 @@
 //! # Ok::<(), ml_regression::Error>(())
 //! ```
 //!
-//! For several inputs, see [`Trainer::fit_multi`]. To measure the errors of a
-//! model, see [`Loss`] and [`Model::loss`].
+//! For several inputs, see [`Trainer::fit_multi`]. For a curve instead of a line, see
+//! [`Trainer::fit_polynomial`]. To measure the errors of a model, see [`Loss`] and
+//! [`Model::loss`].
 //!
 //! To answer yes or no instead of estimating a number, see
 //! [`Trainer::fit_logistic`] and [`LogisticModel`].
@@ -24,10 +26,11 @@
 //! There are two ways to get it:
 //!
 //! - **Only the last one**: train as usual, then ask the model. This is the fastest.
-//!   See [`Model::loss`], [`MultiModel::loss`] and [`LogisticModel::log_loss`].
+//!   See [`Model::loss`], [`MultiModel::loss`], [`PolynomialModel::loss`] and
+//!   [`LogisticModel::log_loss`].
 //! - **The one of every step**, to see how the model learns: train with
-//!   [`Trainer::fit_with_losses`], [`Trainer::fit_multi_with_losses`] or
-//!   [`Trainer::fit_logistic_with_losses`].
+//!   [`Trainer::fit_with_losses`], [`Trainer::fit_multi_with_losses`],
+//!   [`Trainer::fit_polynomial_with_losses`] or [`Trainer::fit_logistic_with_losses`].
 //!
 //! Both give the same model. For linear regression, both take the same time. For
 //! logistic regression, the loss of every step makes training 2 to 3 times slower,
@@ -80,7 +83,7 @@
 //! | Training data | New data | What it means |
 //! | --- | --- | --- |
 //! | Good | Almost as good | The model works |
-//! | Good | Much worse | Overfitting: use more rows, fewer inputs or [regularization](Trainer::regularization) |
+//! | Good | Much worse | Overfitting: use more rows, fewer inputs, a lower degree or [regularization](Trainer::regularization) |
 //! | Bad | Bad | Underfitting: the model is too simple for this data, or the inputs do not explain the result |
 //!
 //! For linear regression, compare [`MultiModel::r_squared`] or [`MultiModel::loss`].
@@ -89,15 +92,18 @@
 //! which rows these are: try other ones with [`Split::with_seed`].
 //!
 //! Overfitting is rare with many rows and few inputs. It is likely when there are almost
-//! as many inputs as rows.
+//! as many inputs as rows, or with a curve of a high degree.
 //!
-//! With the feature `plot`, three graphs help to see it:
+//! With the feature `plot`, these graphs help to see it:
 //!
 //! - `Plot::test_loss_to_svg`: the loss of each step on both parts. If the line of the
 //!   new data goes up again, or ends far above the other one, the model is overfitting.
 //! - `Plot::multi_test_to_svg`: the estimates and the real values, with a color for each
 //!   part. If only the points of the new data are far from the line, the model is
 //!   overfitting. If all of them are, it is underfitting.
+//! - `Plot::polynomial_test_to_svg`: the curve of a polynomial regression, with a color
+//!   for each part. A curve that overfits goes through the training data, but far from the
+//!   new data.
 //! - `Plot::effects_to_svg`: how much each input counts, from
 //!   [`MultiModel::input_effects`] or [`LogisticModel::input_effects`]. It shows if the
 //!   model relies on one input only, and which inputs you could leave out.
@@ -106,7 +112,7 @@
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
 //! - `plot`: draws SVG images with `Plot`: the line of linear regression, the estimates
-//!   with several inputs, the curve of logistic regression, the loss during training, how
+//!   with several inputs, the curves of polynomial and logistic regression, the loss during training, how
 //!   much each input counts, and in 3D: the surface of a model with two inputs, and the
 //!   loss with the path of the training. The colors can be chosen with `Color`.
 
@@ -124,6 +130,7 @@ mod math;
 mod multi;
 #[cfg(feature = "plot")]
 mod plot;
+mod polynomial;
 mod split;
 
 #[cfg(feature = "plot")]
@@ -136,6 +143,7 @@ pub use loss::Loss;
 pub use multi::MultiModel;
 #[cfg(feature = "plot")]
 pub use plot::Plot;
+pub use polynomial::PolynomialModel;
 pub use split::{Losses, Split};
 
 use std::num::NonZeroUsize;
@@ -205,8 +213,8 @@ impl Model {
     }
 }
 
-/// Trains a [`Model`], a [`MultiModel`] or a [`LogisticModel`] with gradient
-/// descent.
+/// Trains a [`Model`], a [`MultiModel`], a [`PolynomialModel`] or a [`LogisticModel`]
+/// with gradient descent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trainer {
     /// `None` until the user chooses one.
@@ -445,7 +453,8 @@ impl Trainer {
         let mut steps = Vec::new();
         let recorded = path.is_some().then_some(&mut steps);
         let columns = std::slice::from_ref(&column);
-        let (scaled0, scaled) = self.descend_linear(columns, y, None, losses, recorded);
+        let strengths = [self.regularization];
+        let (scaled0, scaled) = self.descend_linear(columns, y, &strengths, None, losses, recorded);
         if let Some(path) = &mut path {
             // Each step in the original units, as below.
             path.extend(steps.iter().map(|thetas| {
