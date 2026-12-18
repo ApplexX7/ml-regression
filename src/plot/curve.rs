@@ -163,7 +163,7 @@ fn ends(values: impl Iterator<Item = f64>) -> (f64, f64) {
 }
 
 /// The parts of a curve that are inside of the graph.
-fn inside(curve: &[(f64, f64)], range: &Range<f64>) -> Vec<Vec<(f64, f64)>> {
+pub(super) fn inside(curve: &[(f64, f64)], range: &Range<f64>) -> Vec<Vec<(f64, f64)>> {
     let mut parts = Vec::new();
     let mut part: Vec<(f64, f64)> = Vec::new();
     for ends in curve.windows(2) {
@@ -202,7 +202,7 @@ fn inside(curve: &[(f64, f64)], range: &Range<f64>) -> Vec<Vec<(f64, f64)>> {
 }
 
 /// The corner where the legend hides the least. The points go from 0 to 1 on both axes.
-fn free_corner(points: impl Iterator<Item = (f64, f64)>) -> SeriesLabelPosition {
+pub(super) fn free_corner(points: impl Iterator<Item = (f64, f64)>) -> SeriesLabelPosition {
     // Upper left, upper right, lower left, lower right.
     let mut counts = [0; 4];
     for (x, y) in points {
