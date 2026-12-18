@@ -170,7 +170,8 @@ impl Trainer {
             Some((x, y)) => Some(TestSummary::new(scale_like(&columns, x, y)?, y)),
             None => None,
         };
-        let (mut theta0, mut thetas) = self.descend_linear(&columns, y, test.as_ref(), losses);
+        let (mut theta0, mut thetas) =
+            self.descend_linear(&columns, y, test.as_ref(), losses, None);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(MultiModel { theta0, thetas })
     }
