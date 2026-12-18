@@ -54,6 +54,13 @@ pub enum Error {
     /// The parameters grew to infinity, or got worse instead of better: the
     /// learning rate is too high.
     Diverged,
+    /// A color is not a name from [`Color::NAMES`](crate::Color::NAMES), nor a code
+    /// such as `#2A9D8F` or `rgb(42, 157, 143)`.
+    #[cfg(feature = "plot")]
+    InvalidColor {
+        /// Which color of the graph, such as "data" or "model".
+        part: &'static str,
+    },
     /// The graph could not be drawn, for example because the values are too
     /// large.
     #[cfg(feature = "plot")]
@@ -99,6 +106,11 @@ impl fmt::Display for Error {
             Error::InvalidRegularization => write!(
                 f,
                 "the regularization must be 0 or a finite number greater than 0"
+            ),
+            #[cfg(feature = "plot")]
+            Error::InvalidColor { part } => write!(
+                f,
+                "the {part} color is not valid: use a name such as teal, or a code such as #2A9D8F"
             ),
             #[cfg(feature = "plot")]
             Error::Drawing => write!(f, "the graph could not be drawn"),

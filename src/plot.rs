@@ -1,3 +1,4 @@
+use crate::Color as Chosen;
 use crate::logistic::check_answers;
 use crate::multi::check_rows;
 use crate::{Error, LogisticModel, Losses, Model, MultiModel, Split, check_data};
@@ -8,8 +9,6 @@ use plotters::style::text_anchor::{HPos, Pos, VPos};
 use std::ops::Range;
 
 const SIZE: (u32, u32) = (900, 600);
-const POINT_COLOR: RGBColor = RGBColor(37, 125, 224);
-const LINE_COLOR: RGBColor = RGBColor(244, 114, 48);
 const TITLE_COLOR: RGBColor = RGBColor(25, 25, 25);
 const TEXT_COLOR: RGBColor = RGBColor(102, 102, 102);
 const GRID_COLOR: RGBColor = RGBColor(230, 230, 230);
@@ -17,11 +16,6 @@ const GRID_COLOR: RGBColor = RGBColor(230, 230, 230);
 const CURVE_PIECES: usize = 400;
 /// How many dashes make the line of 50%.
 const DASHES: usize = 80;
-/// The points of logistic regression are half transparent.
-const DATA_STYLE: RGBAColor = RGBAColor(POINT_COLOR.0, POINT_COLOR.1, POINT_COLOR.2, 0.5);
-
-/// The same for the data that the model has never seen.
-const TEST_STYLE: RGBAColor = RGBAColor(LINE_COLOR.0, LINE_COLOR.1, LINE_COLOR.2, 0.7);
 
 /// The bars of the effects: the height of a row and of its bar, and the sides of the
 /// space for the bars. The names are on the left.
@@ -62,11 +56,28 @@ type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 /// - [`effects_to_svg`](Plot::effects_to_svg): how much each input counts
 ///
 /// Needs the `plot` feature.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plot {
     title: String,
     x_label: String,
     y_label: String,
+    data_color: Chosen,
+    model_color: Chosen,
+    /// The first color that could not be read: the graphs are not drawn with it.
+    invalid_color: Option<&'static str>,
+}
+
+impl Default for Plot {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            x_label: String::new(),
+            y_label: String::new(),
+            data_color: Chosen::DATA,
+            model_color: Chosen::MODEL,
+            invalid_color: None,
+        }
+    }
 }
 
 impl Plot {
@@ -93,6 +104,61 @@ impl Plot {
         self
     }
 
+    /// Sets the color of the data: the points, the training data and the bars that go
+    /// to the right. The default is blue.
+    ///
+    /// The color is a name from [`Color::NAMES`], such as `teal`, or a code such as
+    /// `#2A9D8F` or `rgb(42, 157, 143)`. If it is not a color, the graph is not drawn,
+    /// and its function fails with [`Error::InvalidColor`].
+    ///
+    /// ```
+    /// use ml_regression::{Error, Plot};
+    ///
+    /// let plot = Plot::new().data_color("teal").model_color("#7B4FC9");
+    /// let svg = plot.to_svg(&[1.0, 2.0], &[3.0, 5.0], None)?;
+    /// assert!(svg.contains("#1A9E9E"));
+    ///
+    /// let wrong = Plot::new().data_color("tea").to_svg(&[1.0, 2.0], &[3.0, 5.0], None);
+    /// assert_eq!(wrong, Err(Error::InvalidColor { part: "data" }));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn data_color(mut self, color: &str) -> Self {
+        match color.parse() {
+            Ok(color) => self.data_color = color,
+            Err(_) => self.invalid_color = self.invalid_color.or(Some("data")),
+        }
+        self
+    }
+
+    /// Sets the color of the models: the lines, the curves, the surfaces, the new data
+    /// and the bars that go to the left. The default is orange. See
+    /// [`Plot::data_color`].
+    pub fn model_color(mut self, color: &str) -> Self {
+        match color.parse() {
+            Ok(color) => self.model_color = color,
+            Err(_) => self.invalid_color = self.invalid_color.or(Some("model")),
+        }
+        self
+    }
+
+    /// Fails if a color could not be read.
+    fn check_colors(&self) -> Result<(), Error> {
+        match self.invalid_color {
+            Some(part) => Err(Error::InvalidColor { part }),
+            None => Ok(()),
+        }
+    }
+
+    fn data(&self) -> RGBColor {
+        let Chosen { red, green, blue } = self.data_color;
+        RGBColor(red, green, blue)
+    }
+
+    fn model(&self) -> RGBColor {
+        let Chosen { red, green, blue } = self.model_color;
+        RGBColor(red, green, blue)
+    }
+
     /// Draws the points `(x[i], y[i])` and returns the SVG code.
     ///
     /// With a model, its regression line is drawn too.
@@ -114,6 +180,7 @@ impl Plot {
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn to_svg(&self, x: &[f64], y: &[f64], model: Option<&Model>) -> Result<String, Error> {
+        self.check_colors()?;
         check_data(x, y)?;
         let mut svg = String::new();
         self.draw(&mut svg, x, y, model)
@@ -146,24 +213,25 @@ impl Plot {
         )?;
 
         // A white ring keeps overlapping points readable.
-        for (radius, color) in [(7, WHITE), (5, POINT_COLOR)] {
+        for (radius, color) in [(7, WHITE), (5, self.data())] {
             let points = x.iter().zip(y);
             chart
                 .draw_series(points.map(|(&x, &y)| Circle::new((x, y), radius, color.filled())))?;
         }
 
         if let Some(line) = line {
+            let (data, model) = (self.data(), self.model());
             chart
-                .draw_series([PathElement::new(line, LINE_COLOR.stroke_width(2))])?
+                .draw_series([PathElement::new(line, model.stroke_width(2))])?
                 .label("Regression line")
-                .legend(|(x, y)| {
-                    PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2))
+                .legend(move |(x, y)| {
+                    PathElement::new([(x, y), (x + 20, y)], model.stroke_width(2))
                 });
             // Draws nothing more: it only adds the points to the legend.
             chart
                 .draw_series(std::iter::empty::<Circle<(f64, f64), i32>>())?
                 .label("Data")
-                .legend(|(x, y)| Circle::new((x + 10, y), 5, POINT_COLOR.filled()));
+                .legend(move |(x, y)| Circle::new((x + 10, y), 5, data.filled()));
             // The legend goes to the top corner that the line leaves free.
             let position = if line[0].1 > line[1].1 {
                 SeriesLabelPosition::UpperRight
@@ -218,10 +286,11 @@ impl Plot {
         y: &[f64],
         model: &MultiModel,
     ) -> Result<String, Error> {
+        self.check_colors()?;
         let points = estimates(x, y, model)?;
         let mut svg = String::new();
         self.or_labels("Real value", "Estimate")
-            .draw_estimates(&mut svg, &[("Data", DATA_STYLE, points)])
+            .draw_estimates(&mut svg, &[("Data", self.data().mix(0.5), points)])
             .map_err(|_| Error::Drawing)?;
         Ok(svg)
     }
@@ -259,11 +328,12 @@ impl Plot {
         data: &Split<R>,
         model: &MultiModel,
     ) -> Result<String, Error> {
+        self.check_colors()?;
         let train = estimates(&data.train_x, &data.train_y, model)?;
         let test = estimates(&data.test_x, &data.test_y, model)?;
         let groups = [
-            ("Training data", DATA_STYLE, train),
-            ("New data", TEST_STYLE, test),
+            ("Training data", self.data().mix(0.5), train),
+            ("New data", self.model().mix(0.7), test),
         ];
         let mut svg = String::new();
         self.or_labels("Real value", "Estimate")
@@ -337,6 +407,7 @@ impl Plot {
         y: &[f64],
         model: Option<&LogisticModel>,
     ) -> Result<String, Error> {
+        self.check_colors()?;
         let inputs = check_rows(x, y)?;
         check_answers(y)?;
         for found in [inputs, model.map_or(1, |model| model.thetas.len())] {
@@ -369,10 +440,13 @@ impl Plot {
 
         // Many rows can have the same place, because there are only two heights. So the
         // points let the others show through.
+        // Half transparent.
+        let style = self.data().mix(0.5);
         let points = x.iter().zip(y);
-        chart.draw_series(points.map(|(&x, &y)| Circle::new((x, y), 5, DATA_STYLE.filled())))?;
+        chart.draw_series(points.map(|(&x, &y)| Circle::new((x, y), 5, style.filled())))?;
 
-        if let Some(model) = model {
+        if let Some(logistic) = model {
+            let model = self.model();
             let width = x_axis.end - x_axis.start;
             let at =
                 |piece: usize, pieces: usize| x_axis.start + width * piece as f64 / pieces as f64;
@@ -385,7 +459,7 @@ impl Plot {
             let curve = (0..=CURVE_PIECES)
                 .map(|piece| {
                     let x = at(piece, CURVE_PIECES);
-                    let probability = model.probability(&[x])?;
+                    let probability = logistic.probability(&[x])?;
                     if probability.is_finite() {
                         Ok((x, probability))
                     } else {
@@ -400,18 +474,18 @@ impl Plot {
                 EmptyElement::at((x, y)) + dash(0) + dash(15)
             });
             chart
-                .draw_series([PathElement::new(curve, LINE_COLOR.stroke_width(2))])?
+                .draw_series([PathElement::new(curve, model.stroke_width(2))])?
                 .label("Probability of yes")
-                .legend(|(x, y)| {
-                    PathElement::new([(x, y), (x + 20, y)], LINE_COLOR.stroke_width(2))
+                .legend(move |(x, y)| {
+                    PathElement::new([(x, y), (x + 20, y)], model.stroke_width(2))
                 });
             // Draws nothing more: it only adds the points to the legend.
             chart
                 .draw_series(std::iter::empty::<Circle<(f64, f64), i32>>())?
                 .label("Data")
-                .legend(|(x, y)| Circle::new((x + 10, y), 5, DATA_STYLE.filled()));
+                .legend(move |(x, y)| Circle::new((x + 10, y), 5, style.filled()));
             // Below the points at 100%, on the side where the curve is at 0%.
-            let left = if model.thetas[0] < 0.0 { 600 } else { 10 };
+            let left = if logistic.thetas[0] < 0.0 { 600 } else { 10 };
             legend(&mut chart, SeriesLabelPosition::Coordinate(left, 60))?;
         }
 
@@ -452,6 +526,7 @@ impl Plot {
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn loss_to_svg(&self, losses: &[f64]) -> Result<String, Error> {
+        self.check_colors()?;
         check_losses(losses)?;
         let mut svg = String::new();
         self.or_labels("Step", "Loss")
@@ -469,9 +544,9 @@ impl Plot {
         let last = (steps as f64, losses[steps]);
         chart.draw_series([PathElement::new(
             loss_curve(losses, highest),
-            LINE_COLOR.stroke_width(2),
+            self.model().stroke_width(2),
         )])?;
-        for (radius, color) in [(7, WHITE), (5, LINE_COLOR)] {
+        for (radius, color) in [(7, WHITE), (5, self.model())] {
             chart.draw_series([Circle::new(last, radius, color.filled())])?;
         }
 
@@ -525,6 +600,7 @@ impl Plot {
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn test_loss_to_svg(&self, losses: &Losses) -> Result<String, Error> {
+        self.check_colors()?;
         check_losses(&losses.train)?;
         check_losses(&losses.test)?;
         if losses.train.len() != losses.test.len() {
@@ -551,8 +627,8 @@ impl Plot {
         let root = SVGBackend::with_string(svg, SIZE).into_drawing_area();
         let mut chart = self.loss_chart(&root, steps, highest)?;
         for (name, losses, color) in [
-            ("Training data", &losses.train, POINT_COLOR),
-            ("New data", &losses.test, LINE_COLOR),
+            ("Training data", &losses.train, self.data()),
+            ("New data", &losses.test, self.model()),
         ] {
             let curve = loss_curve(losses, highest);
             chart
@@ -631,6 +707,7 @@ impl Plot {
         names: &[S],
         effects: &[f64],
     ) -> Result<String, Error> {
+        self.check_colors()?;
         if names.len() != effects.len() {
             return Err(Error::InputCountMismatch {
                 expected: effects.len(),
@@ -683,8 +760,8 @@ impl Plot {
         for (row, &(name, &effect)) in (0..).zip(bars) {
             let y = top + BAR_ROW * row + BAR_ROW / 2;
             let (color, side, gap) = match effect < 0.0 {
-                true => (LINE_COLOR, HPos::Right, -8),
-                false => (POINT_COLOR, HPos::Left, 8),
+                true => (self.model(), HPos::Right, -8),
+                false => (self.data(), HPos::Left, 8),
             };
             let corners = [(place(0.0), y - BAR / 2), (place(effect), y + BAR / 2)];
             root.draw(&Rectangle::new(corners, color.filled()))?;
@@ -715,9 +792,9 @@ impl Plot {
             false => label.clone(),
         };
         Self {
-            title: self.title.clone(),
             x_label: or(&self.x_label, x),
             y_label: or(&self.y_label, y),
+            ..self.clone()
         }
     }
 
@@ -1164,6 +1241,37 @@ mod tests {
                 found: 1
             })
         );
+    }
+
+    #[test]
+    fn draws_with_the_chosen_colors() {
+        let model = Model {
+            theta0: 0.0,
+            theta1: 2.0,
+        };
+        let plot = Plot::new()
+            .data_color("purple")
+            .model_color("rgb(46, 158, 91)");
+        let svg = plot.to_svg(&X, &Y, Some(&model)).unwrap();
+        assert!(svg.contains("#7B4FC9") && svg.contains("#2E9E5B"));
+        assert!(!svg.contains("#257DE0") && !svg.contains("#F47230"));
+        let losses = Losses {
+            train: vec![3.0, 1.0],
+            test: vec![3.0, 2.0],
+        };
+        let svg = plot.test_loss_to_svg(&losses).unwrap();
+        assert!(svg.contains("#7B4FC9") && svg.contains("#2E9E5B"));
+
+        // The first wrong color is the one in the error.
+        let wrong = Plot::new().model_color("tea").data_color("#12");
+        let error = Error::InvalidColor { part: "model" };
+        assert_eq!(wrong.to_svg(&X, &Y, None), Err(error));
+        assert_eq!(wrong.loss_to_svg(&[2.0, 1.0]), Err(error));
+        assert_eq!(wrong.effects_to_svg(&["a"], &[1.0]), Err(error));
+        let wrong = Plot::new().data_color("#12");
+        let error = Error::InvalidColor { part: "data" };
+        assert_eq!(wrong.logistic_to_svg(&VISITS, &BOUGHT, None), Err(error));
+        assert_eq!(wrong.test_loss_to_svg(&losses), Err(error));
     }
 
     #[test]
