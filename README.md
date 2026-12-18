@@ -389,6 +389,9 @@ fn main() -> Result<(), Error> {
   bad on [new data](https://docs.rs/ml-regression/latest/ml_regression/#is-the-model-good).
 - Only use it for values close to your data. Further away, a curve quickly goes far up
   or down.
+- If one value is very far from all the others, only low degrees are possible. With one
+  value at 1000 and the rest between 0 and 1, the highest is 3. Check if it is a mistake
+  in the data. The error tells you the highest degree you can use.
 
 It returns a `PolynomialModel`, with the same scores as `Model`.
 

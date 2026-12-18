@@ -147,6 +147,39 @@ impl Trainer {
     /// different values of `x` than the degree. Otherwise it fails with
     /// [`Error::InvalidDegree`], which tells the highest one for this data.
     ///
+    /// # Values far from the others
+    ///
+    /// If one `x` is very far from all the others, only low degrees are possible. The curve
+    /// would have to bend many times in the tiny part where almost all the data is, and
+    /// the numbers of its formula would get too large to calculate with. With one value at
+    /// 1000 and the others between 0 and 1, the highest degree is 3:
+    ///
+    /// ```
+    /// use ml_regression::{Error, Trainer};
+    ///
+    /// let mut x: Vec<f64> = (0..50).map(|i| f64::from(i) / 50.0).collect();
+    /// let mut y: Vec<f64> = x.iter().map(|x| (x * 6.0).sin()).collect();
+    /// x.push(1000.0);
+    /// y.push(1.0);
+    ///
+    /// let trainer = Trainer::new();
+    /// assert!(trainer.fit_polynomial(&x, &y, 3).is_ok());
+    /// let error = Error::InvalidDegree { degree: 4, highest: 3 };
+    /// assert_eq!(trainer.fit_polynomial(&x, &y, 4), Err(error));
+    ///
+    /// // Without this value, all the degrees work.
+    /// x.pop();
+    /// y.pop();
+    /// assert!(trainer.fit_polynomial(&x, &y, 20).is_ok());
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// Such a value is often a mistake in the data, such as a missing decimal point. Even
+    /// with a low degree, it pulls the whole curve towards itself, so check it first. If it
+    /// is correct, train without it, and only use the curve where the rest of the data is.
+    ///
+    /// # How it trains
+    ///
     /// The powers of `x` are very similar to each other, which would make gradient
     /// descent very slow. Training therefore combines them into curves that have nothing
     /// in common (orthogonal polynomials), and converts the result back.
