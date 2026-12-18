@@ -333,7 +333,7 @@ impl Trainer {
     /// The data is read only once, to calculate a few means that all the
     /// iterations use. Training therefore stays fast with many points.
     pub fn fit(&self, x: &[f64], y: &[f64]) -> Result<Model, Error> {
-        self.fit_line(x, y, None)
+        self.fit_line(x, y, None, None)
     }
 
     /// Like [`Trainer::fit`], and also returns the loss during training, to print
@@ -361,7 +361,7 @@ impl Trainer {
     /// ```
     pub fn fit_with_losses(&self, x: &[f64], y: &[f64]) -> Result<(Model, Vec<f64>), Error> {
         let mut losses = Losses::default();
-        let model = self.fit_line(x, y, Some(&mut losses))?;
+        let model = self.fit_line(x, y, Some(&mut losses), None)?;
         Ok((model, losses.train))
     }
 
@@ -406,12 +406,55 @@ impl Trainer {
         }
     }
 
-    fn fit_line(&self, x: &[f64], y: &[f64], losses: Option<&mut Losses>) -> Result<Model, Error> {
+    /// Like [`Trainer::fit`], and also returns the model before training and after each
+    /// step: the path of the training.
+    ///
+    /// It shows how gradient descent moves `theta0` and `theta1` towards the best
+    /// model, for example with `Plot::loss_3d_to_svg`. The last model of the path is the
+    /// returned one.
+    ///
+    /// ```
+    /// use ml_regression::Trainer;
+    ///
+    /// let x = [1.0, 2.0, 3.0, 4.0];
+    /// let y = [3.0, 5.0, 7.0, 9.0];
+    ///
+    /// let (model, path) = Trainer::new().fit_with_path(&x, &y)?;
+    /// assert_eq!((path[0].theta0, path[0].theta1), (0.0, 0.0));
+    /// assert_eq!(path.last(), Some(&model));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_with_path(&self, x: &[f64], y: &[f64]) -> Result<(Model, Vec<Model>), Error> {
+        let mut path = Vec::new();
+        let model = self.fit_line(x, y, None, Some(&mut path))?;
+        Ok((model, path))
+    }
+
+    fn fit_line(
+        &self,
+        x: &[f64],
+        y: &[f64],
+        losses: Option<&mut Losses>,
+        mut path: Option<&mut Vec<Model>>,
+    ) -> Result<Model, Error> {
         check_data(x, y)?;
         self.check_settings()?;
 
         let column = standardize(x.to_vec()).ok_or(Error::ConstantX)?;
-        let (scaled0, scaled) = self.descend_linear(std::slice::from_ref(&column), y, None, losses);
+        let mut steps = Vec::new();
+        let recorded = path.is_some().then_some(&mut steps);
+        let columns = std::slice::from_ref(&column);
+        let (scaled0, scaled) = self.descend_linear(columns, y, None, losses, recorded);
+        if let Some(path) = &mut path {
+            // Each step in the original units, as below.
+            path.extend(steps.iter().map(|thetas| {
+                let theta1 = thetas[1] / column.std;
+                Model {
+                    theta0: thetas[0] - theta1 * column.mean,
+                    theta1,
+                }
+            }));
+        }
 
         // Undo the scaling:
         // t0 + t1 * (x - mean) / std  ==  (t0 - t1 * mean / std) + (t1 / std) * x
@@ -420,7 +463,13 @@ impl Trainer {
         if !theta0.is_finite() || !theta1.is_finite() {
             return Err(Error::Diverged);
         }
-        Ok(Model { theta0, theta1 })
+        let model = Model { theta0, theta1 };
+        if let Some(path) = &mut path
+            && path.last() != Some(&model)
+        {
+            path.push(model);
+        }
+        Ok(model)
     }
 
     fn check_settings(&self) -> Result<(), Error> {

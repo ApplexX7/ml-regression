@@ -258,6 +258,39 @@ mod tests {
     }
 
     #[test]
+    fn the_path_follows_the_training() {
+        let (rows, y) = noisy(40, 1);
+        let x: Vec<f64> = rows.iter().map(|row| row[0]).collect();
+        for trainer in [Trainer::new(), Trainer::new().iterations(5)] {
+            let (model, path) = trainer.fit_with_path(&x, &y).unwrap();
+            let (expected, losses) = trainer.fit_with_losses(&x, &y).unwrap();
+            assert_eq!(model, expected);
+            assert_eq!(path.last(), Some(&model));
+            assert_eq!(path.len(), losses.len());
+            for (step, loss) in path.iter().zip(&losses) {
+                let found = step.mean_squared_error(&x, &y).unwrap();
+                assert!(
+                    (found - loss).abs() < 1e-9 * loss.max(1.0),
+                    "{found} {loss}"
+                );
+            }
+        }
+
+        let yes: Vec<f64> = y.iter().map(|&y| f64::from(y > 50.5)).collect();
+        let (model, path) = Trainer::new().fit_logistic_with_path(&rows, &yes).unwrap();
+        let (expected, losses) = Trainer::new()
+            .fit_logistic_with_losses(&rows, &yes)
+            .unwrap();
+        assert_eq!(model, expected);
+        assert_eq!(path.last(), Some(&model));
+        assert!(path.len() == losses.len() || path.len() == losses.len() + 1);
+        for (step, loss) in path.iter().zip(&losses) {
+            let found = step.log_loss(&rows, &yes).unwrap();
+            assert!((found - loss).abs() < 1e-9, "{found} {loss}");
+        }
+    }
+
+    #[test]
     fn rejects_test_data_that_does_not_fit() {
         let data = |test_x: Vec<Vec<f64>>, test_y: Vec<f64>| Split {
             train_x: vec![vec![1.0], vec![2.0], vec![3.0]],

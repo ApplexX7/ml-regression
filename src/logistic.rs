@@ -212,7 +212,7 @@ impl Trainer {
         x: &[R],
         y: &[f64],
     ) -> Result<LogisticModel, Error> {
-        self.fit_answers(x, y, None, None)
+        self.fit_answers(x, y, None, None, None)
     }
 
     /// Like [`Trainer::fit_logistic`], and also returns the log loss during
@@ -245,7 +245,7 @@ impl Trainer {
         y: &[f64],
     ) -> Result<(LogisticModel, Vec<f64>), Error> {
         let mut losses = Losses::default();
-        let model = self.fit_answers(x, y, None, Some(&mut losses))?;
+        let model = self.fit_answers(x, y, None, Some(&mut losses), None)?;
         Ok((model, losses.train))
     }
 
@@ -274,8 +274,33 @@ impl Trainer {
     ) -> Result<(LogisticModel, Losses), Error> {
         let mut losses = Losses::default();
         let test = Some((&data.test_x[..], &data.test_y[..]));
-        let model = self.fit_answers(&data.train_x, &data.train_y, test, Some(&mut losses))?;
+        let model =
+            self.fit_answers(&data.train_x, &data.train_y, test, Some(&mut losses), None)?;
         Ok((model, losses))
+    }
+
+    /// Like [`Trainer::fit_logistic`], and also returns the model before training and
+    /// after each step: the path of the training. See [`Trainer::fit_with_path`].
+    ///
+    /// ```
+    /// use ml_regression::Trainer;
+    ///
+    /// let visits = [[1.0], [2.0], [3.0], [6.0], [7.0], [9.0]];
+    /// let bought = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+    ///
+    /// let (model, path) = Trainer::new().fit_logistic_with_path(&visits, &bought)?;
+    /// assert_eq!(path[0].thetas, [0.0]);
+    /// assert_eq!(path.last(), Some(&model));
+    /// # Ok::<(), ml_regression::Error>(())
+    /// ```
+    pub fn fit_logistic_with_path<R: AsRef<[f64]>>(
+        &self,
+        x: &[R],
+        y: &[f64],
+    ) -> Result<(LogisticModel, Vec<LogisticModel>), Error> {
+        let mut path = Vec::new();
+        let model = self.fit_answers(x, y, None, None, Some(&mut path))?;
+        Ok((model, path))
     }
 
     fn fit_answers<R: AsRef<[f64]>>(
@@ -284,6 +309,7 @@ impl Trainer {
         y: &[f64],
         test: Option<(&[R], &[f64])>,
         losses: Option<&mut Losses>,
+        path: Option<&mut Vec<LogisticModel>>,
     ) -> Result<LogisticModel, Error> {
         let inputs = check_rows(x, y)?;
         check_answers(y)?;
@@ -308,16 +334,30 @@ impl Trainer {
         let test = test_columns
             .as_ref()
             .map(|(columns, y)| Data { columns, y });
+        let mut steps = Vec::new();
+        let recorded = path.is_some().then_some(&mut steps);
         let threads = self
             .threads
             .map_or_else(|| data.useful_threads(), NonZeroUsize::get)
             .min(data.blocks());
         let mut thetas = data.with_gradient(threads, |gradient| {
-            self.descend_logistic(&data, gradient, test.as_ref(), losses)
+            self.descend_logistic(&data, gradient, test.as_ref(), losses, recorded)
         })?;
         let mut theta0 = thetas.remove(0);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
-        Ok(LogisticModel { theta0, thetas })
+        let model = LogisticModel { theta0, thetas };
+        if let Some(path) = path {
+            for mut thetas in steps {
+                let mut theta0 = thetas.remove(0);
+                undo_scaling(&mut theta0, &mut thetas, &columns)?;
+                path.push(LogisticModel { theta0, thetas });
+            }
+            // Training can stop between two recorded steps.
+            if path.last() != Some(&model) {
+                path.push(model.clone());
+            }
+        }
+        Ok(model)
     }
 
     /// Finds the thetas for standardized inputs, with gradient descent on the log
@@ -336,6 +376,7 @@ impl Trainer {
         gradient: &mut dyn FnMut(&[f64]) -> Vec<f64>,
         test: Option<&Data>,
         mut history: Option<&mut Losses>,
+        mut path: Option<&mut Vec<Vec<f64>>>,
     ) -> Result<Vec<f64>, Error> {
         let learning_rate = self
             .learning_rate
@@ -355,6 +396,9 @@ impl Trainer {
         if let Some(history) = &mut history {
             history.train.push(losses[0]);
             history.test.extend(test.map(|test| test.loss(&start)));
+        }
+        if let Some(path) = &mut path {
+            path.push(start.clone());
         }
 
         for iteration in 0..self.iterations {
@@ -397,6 +441,9 @@ impl Trainer {
             if let Some(history) = &mut history {
                 history.train.push(data.loss(&thetas));
                 history.test.extend(test.map(|test| test.loss(&thetas)));
+            }
+            if let Some(path) = &mut path {
+                path.push(thetas.clone());
             }
         }
 

@@ -102,7 +102,8 @@ pub(crate) fn mean_products(columns: &[Standardized]) -> Vec<f64> {
 impl Trainer {
     /// Finds the thetas for standardized inputs. If `losses` is given, it
     /// receives the mean squared error before training and after each step, also on
-    /// the test data if there is some.
+    /// the test data if there is some. If `path` is given, it receives `theta0` and the
+    /// thetas at the same moments.
     ///
     /// These are the usual steps of gradient descent over the whole dataset:
     ///
@@ -119,6 +120,7 @@ impl Trainer {
         y: &[f64],
         test: Option<&TestSummary>,
         mut losses: Option<&mut Losses>,
+        mut path: Option<&mut Vec<Vec<f64>>>,
     ) -> (f64, Vec<f64>) {
         let learning_rate = self.learning_rate.unwrap_or(LEARNING_RATE);
         let shrink = 1.0 + learning_rate * self.regularization;
@@ -147,6 +149,9 @@ impl Trainer {
                 if let Some(test) = test {
                     losses.test.push(test.loss(theta0, &thetas));
                 }
+            }
+            if let Some(path) = &mut path {
+                path.push([&[theta0][..], &thetas].concat());
             }
             if step == self.iterations {
                 break;
