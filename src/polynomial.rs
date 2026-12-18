@@ -1,6 +1,6 @@
 //! Polynomial regression: a curve instead of a line.
 
-use crate::linear::TestSummary;
+use crate::linear::{Summary, TestSummary};
 use crate::math::dot;
 use crate::{Error, Loss, Losses, Split, Standardized, Trainer, check_data, r_squared};
 
@@ -242,8 +242,9 @@ impl Trainer {
             }
             None => None,
         };
+        let summary = Summary::independent(&curves.columns, y);
         let (mut theta0, found) =
-            self.descend_linear(&curves.columns, y, &strengths, test.as_ref(), losses, None);
+            self.descend_linear(&summary, &strengths, test.as_ref(), losses, None);
 
         // Adds the curves up, power by power.
         let mut thetas = vec![0.0; degree];
@@ -565,6 +566,22 @@ mod tests {
             assert_eq!(losses.train.len(), losses.test.len());
             assert!(losses.train.len() < 1000, "{}", losses.train.len());
         }
+    }
+
+    #[test]
+    fn stops_when_nothing_changes_anymore() {
+        // Rounding is different for each data, and must never keep the training going.
+        let mut longest = 0;
+        for rows in 22..122 {
+            let x = spread(0.0, rows as f64 / 9.0, rows);
+            let y = noisy(&x);
+            for (degree, strength) in [(2, 0.0), (5, 0.0), (9, 0.01), (14, 0.0)] {
+                let trainer = Trainer::new().regularization(strength);
+                let result = trainer.fit_polynomial_with_losses(&x, &y, degree);
+                longest = longest.max(result.unwrap().1.len());
+            }
+        }
+        assert!(longest < 700, "{longest}");
     }
 
     #[test]
