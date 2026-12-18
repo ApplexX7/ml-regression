@@ -111,6 +111,8 @@
 
 #![warn(missing_docs)]
 
+#[cfg(feature = "plot")]
+mod color;
 mod error;
 #[cfg(feature = "csv")]
 mod file;
@@ -123,6 +125,8 @@ mod multi;
 mod plot;
 mod split;
 
+#[cfg(feature = "plot")]
+pub use color::Color;
 pub use error::Error;
 #[cfg(feature = "csv")]
 pub use file::{FileError, csv_columns, read_csv, read_csv_multi};
