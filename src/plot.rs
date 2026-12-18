@@ -2,6 +2,7 @@ use crate::Color as Chosen;
 use crate::logistic::check_answers;
 use crate::multi::check_rows;
 use crate::{Error, LogisticModel, Losses, Model, MultiModel, Split, check_data};
+mod curve;
 mod three;
 
 use plotters::coord::Shift;
@@ -44,6 +45,8 @@ type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 ///   input
 /// - [`multi_to_svg`](Plot::multi_to_svg): the estimates and the real values of a linear
 ///   regression with several inputs
+/// - [`polynomial_to_svg`](Plot::polynomial_to_svg): the data and the curve of a
+///   polynomial regression
 /// - [`logistic_to_svg`](Plot::logistic_to_svg): the data and the curve of a logistic
 ///   regression
 /// - [`loss_to_svg`](Plot::loss_to_svg): how the loss goes down during training
@@ -55,6 +58,8 @@ type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 ///   new data
 /// - [`multi_test_to_svg`](Plot::multi_test_to_svg): like `multi_to_svg`, with a color
 ///   for the training data and one for new data
+/// - [`polynomial_test_to_svg`](Plot::polynomial_test_to_svg): the same for the curve of a
+///   polynomial regression
 /// - [`effects_to_svg`](Plot::effects_to_svg): how much each input counts
 ///
 /// And in 3D, for two inputs or two thetas:
