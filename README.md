@@ -520,6 +520,10 @@ file or show on a web page:
   several inputs
 - `logistic_to_svg`: the data and the S-curve of a logistic regression with one input
 - `loss_to_svg`: how the loss goes down during training, for all the models
+- In 3D: `plane_3d_to_svg` and `logistic_3d_to_svg` draw a model with two inputs as a
+  surface, and `loss_3d_to_svg` draws the loss as a bowl, with the path of the training
+- `data_color` and `model_color` change the colors, with a name such as `teal` or a
+  code such as `#2A9D8F`
 
 The [documentation of `Plot`](https://docs.rs/ml-regression/latest/ml_regression/struct.Plot.html)
 has an example for each graph, and explains how to read it.

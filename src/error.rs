@@ -61,6 +61,17 @@ pub enum Error {
         /// Which color of the graph, such as "data" or "model".
         part: &'static str,
     },
+    /// The inputs chosen for a 3D graph are the same, or the model does not have them.
+    /// See `Plot::inputs_3d`.
+    #[cfg(feature = "plot")]
+    InvalidInputs {
+        /// The first input chosen, counting from 0.
+        first: usize,
+        /// The second input chosen, counting from 0.
+        second: usize,
+        /// The number of inputs of the model.
+        inputs: usize,
+    },
     /// The graph could not be drawn, for example because the values are too
     /// large.
     #[cfg(feature = "plot")]
@@ -111,6 +122,17 @@ impl fmt::Display for Error {
             Error::InvalidColor { part } => write!(
                 f,
                 "the {part} color is not valid: use a name such as teal, or a code such as #2A9D8F"
+            ),
+            #[cfg(feature = "plot")]
+            Error::InvalidInputs {
+                first,
+                second,
+                inputs,
+            } => write!(
+                f,
+                "inputs {first} and {second} cannot be drawn: choose two different inputs from 0 \
+                 to {}",
+                inputs.saturating_sub(1)
             ),
             #[cfg(feature = "plot")]
             Error::Drawing => write!(f, "the graph could not be drawn"),

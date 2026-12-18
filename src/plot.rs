@@ -2,6 +2,8 @@ use crate::Color as Chosen;
 use crate::logistic::check_answers;
 use crate::multi::check_rows;
 use crate::{Error, LogisticModel, Losses, Model, MultiModel, Split, check_data};
+mod three;
+
 use plotters::coord::Shift;
 use plotters::coord::types::RangedCoordf64;
 use plotters::prelude::*;
@@ -55,12 +57,30 @@ type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 ///   for the training data and one for new data
 /// - [`effects_to_svg`](Plot::effects_to_svg): how much each input counts
 ///
+/// And in 3D, for two inputs or two thetas:
+///
+/// - [`plane_3d_to_svg`](Plot::plane_3d_to_svg): the data and the flat surface of a
+///   linear regression
+/// - [`logistic_3d_to_svg`](Plot::logistic_3d_to_svg): the data and the S-shaped
+///   surface of a logistic regression
+/// - [`loss_3d_to_svg`](Plot::loss_3d_to_svg) and
+///   [`log_loss_3d_to_svg`](Plot::log_loss_3d_to_svg): the loss for every pair of
+///   thetas, and the path of the training down to the best model
+///
+/// The colors can be chosen with [`Plot::data_color`] and [`Plot::model_color`].
+///
 /// Needs the `plot` feature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plot {
     title: String,
     x_label: String,
     y_label: String,
+    /// The name of the third axis of the 3D graphs.
+    z_label: String,
+    /// The angle of the 3D graphs, in degrees.
+    view: (i32, i32),
+    /// The two inputs on the axes of the 3D graphs.
+    inputs: (usize, usize),
     data_color: Chosen,
     model_color: Chosen,
     /// The first color that could not be read: the graphs are not drawn with it.
@@ -73,6 +93,9 @@ impl Default for Plot {
             title: String::new(),
             x_label: String::new(),
             y_label: String::new(),
+            z_label: String::new(),
+            view: (-40, 20),
+            inputs: (0, 1),
             data_color: Chosen::DATA,
             model_color: Chosen::MODEL,
             invalid_color: None,
@@ -107,7 +130,7 @@ impl Plot {
     /// Sets the color of the data: the points, the training data and the bars that go
     /// to the right. The default is blue.
     ///
-    /// The color is a name from [`Color::NAMES`], such as `teal`, or a code such as
+    /// The color is a name from [`Color::NAMES`](crate::Color::NAMES), such as `teal`, or a code such as
     /// `#2A9D8F` or `rgb(42, 157, 143)`. If it is not a color, the graph is not drawn,
     /// and its function fails with [`Error::InvalidColor`].
     ///

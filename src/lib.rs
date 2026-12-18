@@ -106,8 +106,9 @@
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
 //! - `plot`: draws SVG images with `Plot`: the line of linear regression, the estimates
-//!   with several inputs, the curve of logistic regression, the loss during training, and
-//!   how much each input counts
+//!   with several inputs, the curve of logistic regression, the loss during training, how
+//!   much each input counts, and in 3D: the surface of a model with two inputs, and the
+//!   loss with the path of the training. The colors can be chosen with `Color`.
 
 #![warn(missing_docs)]
 
