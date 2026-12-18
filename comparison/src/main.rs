@@ -22,20 +22,30 @@ fn main() -> Result<(), Box<dyn error::Error>> {
     let x: Vec<&[f64]> = rows.clone().map(|row| &row[..inputs]).collect();
     let y: Vec<f64> = rows.map(|row| row[inputs]).collect();
 
+    // The degree of a curve comes after its name, such as "polynomial 3".
+    let degree = kind
+        .strip_prefix("polynomial ")
+        .map(str::parse)
+        .transpose()?;
+    let first: Vec<f64> = x.iter().map(|row| row[0]).collect();
+
     let trainer = Trainer::new();
     let mut thetas = Vec::new();
     let mut fastest = f64::INFINITY;
     for _ in 0..runs {
         let start = Instant::now();
-        let (theta0, others) = if kind == "linear" {
+        let found = if let Some(degree) = degree {
+            let model = trainer.fit_polynomial(&first, &y, degree)?;
+            [vec![model.center, model.scale, model.theta0], model.thetas]
+        } else if kind == "linear" {
             let model = trainer.fit_multi(&x, &y)?;
-            (model.theta0, model.thetas)
+            [vec![model.theta0], model.thetas]
         } else {
             let model = trainer.fit_logistic(&x, &y)?;
-            (model.theta0, model.thetas)
+            [vec![model.theta0], model.thetas]
         };
         fastest = fastest.min(start.elapsed().as_secs_f64() * 1000.0);
-        thetas = [vec![theta0], others].concat();
+        thetas = found.concat();
     }
     println!("{{\"milliseconds\": {fastest}, \"thetas\": {thetas:?}}}");
     Ok(())

@@ -17,7 +17,7 @@ from sklearn.datasets import load_breast_cancer, load_diabetes, load_iris
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import log_loss, mean_squared_error
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures, StandardScaler
 
 # The fastest run counts, because it depends the least on the other programs.
 RUNS = 50
@@ -33,8 +33,15 @@ def made_up(rows, inputs):
     return x * random.uniform(1, 1000, inputs) + 50, number, answer
 
 
+def made_up_curve(rows):
+    """One input, and a wave with some noise."""
+    x = random.uniform(0, 10, rows)
+    return x[:, None], 50 * np.sin(x) + random.normal(size=rows) * 10
+
+
 diabetes, cancer, iris = load_diabetes(), load_breast_cancer(), load_iris()
 small, medium, large = made_up(1_000, 3), made_up(10_000, 5), made_up(100_000, 10)
+curves = {rows: made_up_curve(rows) for rows in (1_000, 10_000, 100_000)}
 DATA = [
     ("linear", "Diabetes patients", diabetes.data, diabetes.target),
     ("linear", "Made-up", small[0], small[1]),
@@ -45,6 +52,11 @@ DATA = [
     ("logistic", "Made-up", small[0], small[2]),
     ("logistic", "Made-up", medium[0], medium[2]),
     ("logistic", "Made-up", large[0], large[2]),
+    # The number is the degree of the curve.
+    ("polynomial 3", "Made-up", *curves[1_000]),
+    ("polynomial 3", "Made-up", *curves[10_000]),
+    ("polynomial 3", "Made-up", *curves[100_000]),
+    ("polynomial 10", "Made-up", *curves[100_000]),
 ]
 
 
@@ -61,6 +73,12 @@ def ours(kind, x, y, folder):
 def theirs(kind, x, y):
     if kind == "linear":
         model = LinearRegression()
+    elif kind.startswith("polynomial"):
+        degree = int(kind.split()[1])
+        # Scaled from -1 to 1, as ml-regression does. Without this, the high powers are so
+        # large that scikit-learn finds a much worse curve.
+        powers = PolynomialFeatures(degree, include_bias=False)
+        model = make_pipeline(MinMaxScaler((-1, 1)), powers, LinearRegression())
     else:
         # Without a penalty, because ml-regression has none. The inputs are scaled,
         # as ml-regression does, and the other settings are the default ones.
@@ -82,8 +100,12 @@ def main():
         for kind, name, x, y in DATA:
             our_time, thetas = ours(kind, x, y, folder)
             their_time, model = theirs(kind, x, y)
-            values = thetas[0] + x @ thetas[1:]
-            if kind == "linear":
+            if kind.startswith("polynomial"):
+                center, scale, *thetas = thetas
+                values = np.polynomial.polynomial.polyval((x[:, 0] - center) / scale, thetas)
+            else:
+                values = thetas[0] + x @ thetas[1:]
+            if kind != "logistic":
                 losses = mean_squared_error(y, values), mean_squared_error(y, model.predict(x))
             else:
                 losses = log_loss(y, 1 / (1 + np.exp(-values))), log_loss(y, model.predict_proba(x))
