@@ -233,12 +233,12 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 The app and the library have their own versions.
 
-**Library 1.4.5**:
+**Library 1.4.6**:
 
-- [Graphs](#draw-graphs) for every model, and for the loss during training
-- Tools to see if a model is also [good on new data](https://docs.rs/ml-regression/latest/ml_regression/#is-the-model-good),
-  and which inputs count the most
-- [Regularization](#change-the-settings), which helps with few rows and many inputs
+- [3D graphs](#draw-graphs) for every model, and a 3D graph of the loss with
+  the path of the training
+- [Colors](#draw-graphs) of your choice for every graph: a name such as teal,
+  or any color code
 
 Code written for earlier versions works without changes.
 
