@@ -236,12 +236,13 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 The app and the library have their own versions.
 
-**Library 1.4.6**:
+**Library 1.4.7**:
 
-- [3D graphs](#draw-graphs) for every model, and a 3D graph of the loss with
-  the path of the training
-- [Colors](#draw-graphs) of your choice for every graph: a name such as teal,
-  or any color code
+- [Polynomial regression](#polynomial-regression): a curve, for data that does not follow
+  a straight line
+- [Cross-validation](#test-on-new-data), to see how good a model is on new data and to find
+  the best settings
+- [Graphs](#draw-graphs) of the curve, and of the scores of several choices
 
 Code written for earlier versions works without changes.
 
@@ -624,28 +625,32 @@ The same data on the same computer, compared with
 
 | Model | Data | Rows | Inputs | ml-regression | scikit-learn |
 | --- | --- | --- | --- | --- | --- |
-| Linear | Diabetes patients | 442 | 10 | 0.76 ms | 0.83 ms |
-| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.72 ms |
-| Linear | Made-up | 10,000 | 5 | 0.40 ms | 1.60 ms |
-| Linear | Made-up | 100,000 | 10 | 9.34 ms | 23.69 ms |
-| Logistic | Iris flowers | 100 | 4 | 1.00 ms | 6.91 ms |
-| Logistic | Tumors | 569 | 10 | 30.25 ms | 16.16 ms |
-| Logistic | Made-up | 1,000 | 3 | 0.32 ms | 3.94 ms |
-| Logistic | Made-up | 10,000 | 5 | 3.53 ms | 8.88 ms |
-| Logistic | Made-up | 100,000 | 10 | 30.52 ms | 149.88 ms |
+| Linear | Diabetes patients | 442 | 10 | 0.85 ms | 0.80 ms |
+| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.65 ms |
+| Linear | Made-up | 10,000 | 5 | 0.36 ms | 1.41 ms |
+| Linear | Made-up | 100,000 | 10 | 9.68 ms | 21.57 ms |
+| Polynomial, degree 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.77 ms |
+| Polynomial, degree 3 | Made-up | 10,000 | 1 | 0.20 ms | 2.28 ms |
+| Polynomial, degree 3 | Made-up | 100,000 | 1 | 2.14 ms | 9.59 ms |
+| Polynomial, degree 10 | Made-up | 100,000 | 1 | 14.58 ms | 41.44 ms |
+| Logistic | Iris flowers | 100 | 4 | 0.96 ms | 6.82 ms |
+| Logistic | Tumors | 569 | 10 | 29.70 ms | 12.58 ms |
+| Logistic | Made-up | 1,000 | 3 | 0.32 ms | 3.50 ms |
+| Logistic | Made-up | 10,000 | 5 | 3.20 ms | 8.79 ms |
+| Logistic | Made-up | 100,000 | 10 | 28.44 ms | 140.07 ms |
 
 Both give almost the same models. These are the times to train, on a laptop with an
 Intel Core i5-8350U, with scikit-learn 1.10.0. They are different on each computer,
 and on small data, a part of the time of scikit-learn is Python itself.
 
-scikit-learn is faster on the tumors, where the inputs are almost copies of each
+Both are equally fast on the diabetes patients. scikit-learn is faster on the tumors, where the inputs are almost copies of each
 other. It also has many more models and settings. The
 [comparison](comparison/README.md) has all the results, and the program to repeat
 them.
 
 How it is fast:
 
-- Linear regression reads the data once, to make a small summary. The steps then use
+- Linear and polynomial regression read the data once, to make a small summary. The steps then use
   the summary, so they take the same time for ten rows and for a million.
 - Logistic regression uses momentum: each step also follows the direction of the
   one before, so it needs far fewer of them. With a lot of data, it uses several
