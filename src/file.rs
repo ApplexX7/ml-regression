@@ -1,4 +1,4 @@
-use crate::{LogisticModel, Model, MultiModel};
+use crate::{LogisticModel, Model, MultiModel, PolynomialModel};
 use csv::{ErrorKind, ReaderBuilder, Trim};
 use std::path::Path;
 use std::{fmt, fs, io};
@@ -140,6 +140,49 @@ impl LogisticModel {
                 theta0: *theta0,
                 thetas: thetas.to_vec(),
             }),
+            _ => Err(FileError::InvalidModel),
+        }
+    }
+}
+
+/// Written before the numbers of a polynomial model, like [`LOGISTIC`].
+const POLYNOMIAL: &str = "polynomial";
+
+impl PolynomialModel {
+    /// Saves the model in a file, as `polynomial,center,scale,theta0,theta1,...`.
+    ///
+    /// Needs the `csv` feature.
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), FileError> {
+        let mut line = format!(
+            "{POLYNOMIAL},{},{},{}",
+            self.center, self.scale, self.theta0
+        );
+        for theta in &self.thetas {
+            line.push_str(&format!(",{theta}"));
+        }
+        line.push('\n');
+        fs::write(path, line).map_err(FileError::Io)
+    }
+
+    /// Loads a model saved with [`PolynomialModel::save`].
+    ///
+    /// Needs the `csv` feature.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
+        let content = fs::read_to_string(path).map_err(FileError::Io)?;
+        let numbers = content
+            .trim()
+            .strip_prefix(POLYNOMIAL)
+            .and_then(|rest| rest.trim_start().strip_prefix(','))
+            .and_then(parse_thetas);
+        match numbers.as_deref() {
+            Some([center, scale, theta0, thetas @ ..]) if *scale > 0.0 && !thetas.is_empty() => {
+                Ok(Self {
+                    center: *center,
+                    scale: *scale,
+                    theta0: *theta0,
+                    thetas: thetas.to_vec(),
+                })
+            }
             _ => Err(FileError::InvalidModel),
         }
     }
@@ -367,6 +410,32 @@ mod tests {
         for content in ["1,2\n", "logistic\n", "logistic,1\n", "logistic,1,x\n", ""] {
             let file = TempFile::new("not-logistic.csv", content);
             let result = LogisticModel::load(&file.0);
+            assert!(matches!(result, Err(FileError::InvalidModel)), "{content}");
+        }
+    }
+
+    #[test]
+    fn saves_and_loads_a_polynomial_model() {
+        let file = TempFile::new("polynomial.csv", "");
+        let model = PolynomialModel {
+            center: 2020.5,
+            scale: 1e-7,
+            theta0: -4.077713403,
+            thetas: vec![-0.1 - 0.2, 1e-9, 3.0],
+        };
+        model.save(&file.0).unwrap();
+        assert_eq!(PolynomialModel::load(&file.0).unwrap(), model);
+        assert!(MultiModel::load(&file.0).is_err() && LogisticModel::load(&file.0).is_err());
+
+        for content in [
+            "1,2,3,4\n",
+            "logistic,1,2,3,4\n",
+            "polynomial,1,2,3\n",
+            "polynomial,1,0,3,4\n",
+            "polynomial,1,2,3,x\n",
+        ] {
+            let file = TempFile::new("not-polynomial.csv", content);
+            let result = PolynomialModel::load(&file.0);
             assert!(matches!(result, Err(FileError::InvalidModel)), "{content}");
         }
     }

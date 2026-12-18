@@ -37,10 +37,11 @@ There are three ways to use it:
 - 💻 **[The command line](#the-car-price-example)**, to learn how it works: four small
   example programs
 
-Three models are available, and [more are planned](#to-do):
+Four models are available, and [more are planned](#to-do):
 
 - **Linear regression** predicts a number from one value.
 - **Multiple linear regression** predicts a number from several values.
+- **Polynomial regression** predicts a number from one value, with a curve.
 - **Logistic regression** predicts yes or no, with a probability.
 
 All are trained with gradient descent. The algorithm is written in this project,
@@ -82,6 +83,7 @@ Click a row to open or close it.
 - 🧭 [Choose a model](#choose-a-model)
 - 📈 [Linear regression](#linear-regression)
 - 🔢 [Several inputs](#several-inputs)
+- 〰️ [Polynomial regression](#polynomial-regression)
 - ✅ [Logistic regression](#logistic-regression)
 - 📏 [Measure a linear model](#measure-a-linear-model)
 - 🎯 [Measure a logistic model](#measure-a-logistic-model)
@@ -302,6 +304,8 @@ cargo add ml-regression
   with `fit`
 - **You want a number, from several values**:
   [multiple linear regression](#several-inputs), with `fit_multi`
+- **You want a number, and the data follows a curve**:
+  [polynomial regression](#polynomial-regression), with `fit_polynomial`
 - **You want yes or no**: [logistic regression](#logistic-regression), with
   `fit_logistic`
 
@@ -358,6 +362,35 @@ It returns a `MultiModel`, with the same scores as `Model`.
 
 If two inputs are almost proportional to each other, training needs many more
 iterations, and their separate thetas mean little.
+
+### Polynomial regression
+
+`fit_polynomial` draws a curve through the data instead of a straight line. The last
+number is the degree, which is how much the curve can bend:
+
+```rust
+use ml_regression::{Error, Trainer};
+
+fn main() -> Result<(), Error> {
+    // The speed of a car, and the meters it needs to stop.
+    let speeds = [20.0, 40.0, 60.0, 80.0, 100.0, 120.0];
+    let meters = [8.0, 20.0, 36.0, 57.0, 81.0, 110.0];
+
+    let model = Trainer::new().fit_polynomial(&speeds, &meters, 2)?;
+
+    println!("{}", model.estimate(90.0));
+    println!("{}", model.r_squared(&speeds, &meters)?);
+    Ok(())
+}
+```
+
+- Degree 1 is a line, 2 has one bend, and 3 has up to two. The highest is 20.
+- Start with 2 or 3. With a high degree, the curve learns the data by heart and gets
+  bad on [new data](https://docs.rs/ml-regression/latest/ml_regression/#is-the-model-good).
+- Only use it for values close to your data. Further away, a curve quickly goes far up
+  or down.
+
+It returns a `PolynomialModel`, with the same scores as `Model`.
 
 ### Logistic regression
 
@@ -518,6 +551,7 @@ file or show on a web page:
 - `to_svg`: the data and the line of a linear regression with one input
 - `multi_to_svg`: the estimates and the real values of a linear regression with
   several inputs
+- `polynomial_to_svg`: the data and the curve of a polynomial regression
 - `logistic_to_svg`: the data and the S-curve of a logistic regression with one input
 - `loss_to_svg`: how the loss goes down during training, for all the models
 - In 3D: `plane_3d_to_svg` and `logistic_3d_to_svg` draw a model with two inputs as a
@@ -670,7 +704,8 @@ ml-regression
 ├── src                  The library
 │   ├── lib.rs           The trainer, and the model with one input
 │   ├── multi.rs         The model with several inputs
-│   ├── linear.rs        Gradient descent for these two models
+│   ├── polynomial.rs    Polynomial regression: the curve and its training
+│   ├── linear.rs        Gradient descent for these three models
 │   ├── logistic.rs      Logistic regression: the model, its scores and its training
 │   ├── loss.rs          The five losses
 │   ├── split.rs         Training data and test data, to find overfitting
@@ -759,10 +794,14 @@ project does with your data.
 
 What we plan to add next:
 
-- [ ] More graphs for all the machine learning models, and graphs in 3D
+- [ ] The 3D graphs in the app
 - [ ] A version of the app for the terminal, built with
   [Ratatui](https://ratatui.rs)
 - [ ] A command-line toolkit: one command to train a model on your data, predict,
   measure the model and draw its graphs, without writing code
 - [ ] Edit the data in a table, inside the app
-- [ ] More machine learning models
+- [ ] More machine learning models:
+  - [ ] Multi-class logistic regression, to choose between several groups
+  - [ ] Decision tree
+  - [ ] Random forest
+  - [ ] K-means, to find rows that look alike
