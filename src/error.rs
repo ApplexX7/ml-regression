@@ -47,7 +47,8 @@ pub enum Error {
     /// The share of rows for the test is not between 0 and 1. Only for
     /// [`Split`](crate::Split).
     InvalidTestShare,
-    /// The degree of the curve is 0, or too high for the data. Only for
+    /// The degree of the curve is 0, or too high for the data: there are too few
+    /// different values of `x`, or one of them is very far from the others. Only for
     /// [`Trainer::fit_polynomial`](crate::Trainer::fit_polynomial).
     InvalidDegree {
         /// The degree chosen.
