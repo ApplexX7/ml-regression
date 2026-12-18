@@ -6,13 +6,15 @@ use crate::{LEARNING_RATE, Losses, Standardized, Trainer};
 /// How many rows are read at a time. A block of all the inputs fits in the fast
 /// memory of the processor.
 const BLOCK: usize = 1024;
+/// After how many steps the thetas are remembered, to see if they come back.
+const REMEMBER: usize = 100;
 
 /// What the gradient needs to know about the data.
 ///
 /// The gradient of the mean squared error only uses the means of the products
 /// between the inputs and `y`. They never change, so they are calculated once.
 /// A step then takes the same time for ten rows and for a million.
-struct Summary {
+pub(crate) struct Summary {
     /// The mean of `x[i] * x[j]` for each pair of inputs, row by row.
     inputs: Vec<f64>,
     /// The mean of `x[i] * (y - y_mean)` for each input.
@@ -22,13 +24,30 @@ struct Summary {
 }
 
 impl Summary {
-    fn new(columns: &[Standardized], y: &[f64]) -> Self {
+    pub(crate) fn new(columns: &[Standardized], y: &[f64]) -> Self {
+        Self::with_products(mean_products(columns), columns, y)
+    }
+
+    /// For inputs that have nothing in common, so the means of their products are known:
+    /// 1 for an input with itself, and 0 for two different ones. Calculating them would
+    /// take time, and give tiny numbers instead of 0.
+    pub(crate) fn independent(columns: &[Standardized], y: &[f64]) -> Self {
+        let count = columns.len();
+        let mut products = vec![0.0; count * count];
+        products
+            .iter_mut()
+            .step_by(count + 1)
+            .for_each(|mean| *mean = 1.0);
+        Self::with_products(products, columns, y)
+    }
+
+    fn with_products(inputs: Vec<f64>, columns: &[Standardized], y: &[f64]) -> Self {
         let m = y.len() as f64;
         let y_mean = y.iter().sum::<f64>() / m;
         let centered: Vec<f64> = y.iter().map(|y| y - y_mean).collect();
         let with_y = columns.iter().map(|x| dot(&x.values, &centered) / m);
         Self {
-            inputs: mean_products(columns),
+            inputs,
             with_y: with_y.collect(),
             y_mean,
             y_variance: dot(&centered, &centered) / m,
@@ -100,7 +119,7 @@ pub(crate) fn mean_products(columns: &[Standardized]) -> Vec<f64> {
 }
 
 impl Trainer {
-    /// Finds the thetas for standardized inputs. If `losses` is given, it
+    /// Finds the thetas for the standardized inputs of `summary`. If `losses` is given, it
     /// receives the mean squared error before training and after each step, also on
     /// the test data if there is some. If `path` is given, it receives `theta0` and the
     /// thetas at the same moments.
@@ -116,19 +135,18 @@ impl Trainer {
     /// `theta[i]` by a number that depends on it, which pulls it towards 0. Unlike a larger gradient, this works with any strength.
     pub(crate) fn descend_linear(
         &self,
-        columns: &[Standardized],
-        y: &[f64],
+        summary: &Summary,
         strengths: &[f64],
         test: Option<&TestSummary>,
         mut losses: Option<&mut Losses>,
         mut path: Option<&mut Vec<Vec<f64>>>,
     ) -> (f64, Vec<f64>) {
         let learning_rate = self.learning_rate.unwrap_or(LEARNING_RATE);
-        let count = columns.len();
-        let summary = Summary::new(columns, y);
+        let count = summary.with_y.len();
         let mut theta0 = 0.0;
         let mut thetas = vec![0.0; count];
         let mut gradients = vec![0.0; count];
+        let mut earlier = (f64::NAN, Vec::new());
 
         for step in 0.. {
             // The mean of each standardized input is 0, so it disappears here.
@@ -164,9 +182,13 @@ impl Trainer {
                 let shrink = 1.0 + learning_rate * strength;
                 changed |= update(theta, *gradient, learning_rate, shrink);
             }
-            // All the next steps would give exactly the same thetas.
-            if !changed {
+            // All the next steps would give exactly the same thetas, or the same ones again
+            // and again: rounding can make the last digit go up and down forever.
+            if !changed || (theta0 == earlier.0 && thetas == earlier.1) {
                 break;
+            }
+            if step % REMEMBER == 0 {
+                earlier = (theta0, thetas.clone());
             }
         }
         (theta0, thetas)

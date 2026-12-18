@@ -1,4 +1,4 @@
-use crate::linear::TestSummary;
+use crate::linear::{Summary, TestSummary};
 use crate::{Error, Loss, Losses, Split, Standardized, Trainer, r_squared, standardize};
 
 /// A model with several inputs:
@@ -171,8 +171,9 @@ impl Trainer {
             None => None,
         };
         let strengths = vec![self.regularization; inputs];
+        let summary = Summary::new(&columns, y);
         let (mut theta0, mut thetas) =
-            self.descend_linear(&columns, y, &strengths, test.as_ref(), losses, None);
+            self.descend_linear(&summary, &strengths, test.as_ref(), losses, None);
         undo_scaling(&mut theta0, &mut thetas, &columns)?;
         Ok(MultiModel { theta0, thetas })
     }

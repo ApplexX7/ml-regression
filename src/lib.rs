@@ -146,6 +146,7 @@ pub use plot::Plot;
 pub use polynomial::PolynomialModel;
 pub use split::{Losses, Split};
 
+use linear::Summary;
 use std::num::NonZeroUsize;
 
 /// The two parameters of the line `y = theta0 + theta1 * x`.
@@ -452,9 +453,9 @@ impl Trainer {
         let column = standardize(x.to_vec()).ok_or(Error::ConstantX)?;
         let mut steps = Vec::new();
         let recorded = path.is_some().then_some(&mut steps);
-        let columns = std::slice::from_ref(&column);
+        let summary = Summary::new(std::slice::from_ref(&column), y);
         let strengths = [self.regularization];
-        let (scaled0, scaled) = self.descend_linear(columns, y, &strengths, None, losses, recorded);
+        let (scaled0, scaled) = self.descend_linear(&summary, &strengths, None, losses, recorded);
         if let Some(path) = &mut path {
             // Each step in the original units, as below.
             path.extend(steps.iter().map(|thetas| {
