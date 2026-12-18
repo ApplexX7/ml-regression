@@ -1,5 +1,4 @@
-//! Linear and logistic regression with one or several inputs, trained with
-//! gradient descent.
+//! A machine learning library: linear, multiple linear and logistic regression.
 //!
 //! ```
 //! use ml_regression::Trainer;
