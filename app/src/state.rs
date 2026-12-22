@@ -571,16 +571,46 @@ impl State {
         self.checking = None;
     }
 
-    /// An error if an input has the same value in every row. The library gives such an
-    /// input no effect: the app says so instead.
+    /// The inputs that have the same value in every row.
+    fn constant_inputs(&self) -> Vec<usize> {
+        let constant = |&i: &usize| self.x.iter().all(|row| row[i] == self.x[0][i]);
+        match self.x.len() > 1 {
+            true => (0..self.x_columns.len()).filter(constant).collect(),
+            false => Vec::new(),
+        }
+    }
+
+    /// An error if all the inputs have the same value in every row: then there is
+    /// nothing to learn. If only some of them do, the library gives them no effect, and
+    /// the message after the training says so.
     fn check_inputs(&mut self) -> bool {
-        let constant = (0..self.x_columns.len())
-            .find(|&i| self.x.len() > 1 && self.x.iter().all(|row| row[i] == self.x[0][i]));
-        if let Some(index) = constant {
-            let text = format!("{} has the same value in every row", self.x_columns[index]);
+        let constant = self.constant_inputs();
+        let all = !constant.is_empty() && constant.len() == self.x_columns.len();
+        if all {
+            let text = format!(
+                "{} has the same value in every row",
+                self.x_columns[constant[0]]
+            );
             self.error(text);
         }
-        constant.is_none()
+        !all
+    }
+
+    /// A sentence about the inputs that have no effect, to add to a message.
+    fn constant_note(&self) -> String {
+        let names: Vec<&str> = self
+            .constant_inputs()
+            .into_iter()
+            .map(|i| self.x_columns[i].as_str())
+            .collect();
+        match &names[..] {
+            [] => String::new(),
+            [name] => format!(". {name} has the same value in every row, so it has no effect"),
+            [first @ .., last] => format!(
+                ". {} and {last} have the same value in every row, so they have no effect",
+                first.join(", ")
+            ),
+        }
     }
 
     /// A trainer with the chosen settings.
@@ -685,7 +715,10 @@ impl State {
                 self.train();
             }
             None if search => self.error("No degree gives a score".to_string()),
-            None => self.info(format!("Tested {PARTS} times, each time on other rows")),
+            None => self.info(format!(
+                "Tested {PARTS} times, each time on other rows{}",
+                self.constant_note()
+            )),
         }
     }
 
@@ -716,7 +749,7 @@ impl State {
                 self.losses = Some(outcome.losses);
                 self.split = outcome.split;
                 self.moments = outcome.moments;
-                self.info(text);
+                self.info(text + &self.constant_note());
             }
             Err(e) => self.error(format!("Cannot train: {e}")),
         }
@@ -2095,5 +2128,44 @@ mod tests {
                 .unwrap()
                 .contains("3 to 20 different answers")
         );
+    }
+
+    #[test]
+    fn says_which_inputs_have_no_effect() {
+        let mut state = State::empty();
+        state.kind = ModelKind::MultipleLinear;
+        let rows: String = (0..12)
+            .map(|i| format!("{i},4,{},7,{}\n", i % 3, 2 * i + i % 3))
+            .collect();
+        state.load(&format!("km,doors,age,seats,price\n{rows}"), "test");
+        state.selected = vec![true; 5];
+        state.y_index = 4;
+        state.use_columns();
+        assert_eq!(state.x_columns, ["km", "doors", "age", "seats"]);
+        train(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        let text = &state.message.text;
+        assert!(
+            text.ends_with(
+                ". doors and seats have the same value in every row, so they have no effect"
+            ),
+            "{text}"
+        );
+        let thetas = state.model.as_ref().unwrap().thetas().to_vec();
+        assert_eq!((thetas[1], thetas[3]), (0.0, 0.0));
+
+        state.check(false);
+        wait(&mut state);
+        assert!(
+            state.message.text.contains("so they have no effect"),
+            "{}",
+            state.message.text
+        );
+
+        // Without the other inputs, there is nothing to learn.
+        state.selected = vec![false, true, false, true, true];
+        state.use_columns();
+        train(&mut state);
+        assert!(state.message.is_error && state.message.text.contains("doors has the same value"));
     }
 }
