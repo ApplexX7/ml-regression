@@ -1,7 +1,7 @@
 [package]
 name = "ml-regression-app"
 # Not the version of the library: the app has its own.
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 description = "A window to train machine learning models on any CSV file, without writing code"
