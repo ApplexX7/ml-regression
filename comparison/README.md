@@ -13,23 +13,23 @@ programs of the computer.
 
 | Model | Data | Rows | Inputs | ml-regression | scikit-learn | Loss of ml-regression | Loss of scikit-learn |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| linear | Diabetes patients | 442 | 10 | 0.89 ms | 0.84 ms | 2859.7 | 2859.7 |
-| linear | Made-up | 1,000 | 3 | 0.03 ms | 0.71 ms | 105.476 | 105.476 |
-| linear | Made-up | 10,000 | 5 | 0.39 ms | 1.58 ms | 99.314 | 99.314 |
-| linear | Made-up | 100,000 | 10 | 9.74 ms | 21.59 ms | 100.081 | 100.081 |
-| polynomial 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.70 ms | 933.44 | 933.44 |
-| polynomial 3 | Made-up | 10,000 | 1 | 0.19 ms | 2.28 ms | 923.829 | 923.829 |
-| polynomial 3 | Made-up | 100,000 | 1 | 2.22 ms | 9.46 ms | 921.143 | 921.143 |
-| polynomial 10 | Made-up | 100,000 | 1 | 14.30 ms | 42.16 ms | 99.4852 | 99.4852 |
-| logistic | Iris flowers | 100 | 4 | 0.91 ms | 6.72 ms | 0.0594927 | 0.0594985 |
-| logistic | Tumors | 569 | 10 | 29.90 ms | 11.26 ms | 0.12841 | 0.128472 |
-| logistic | Made-up | 1,000 | 3 | 0.31 ms | 3.49 ms | 0.559416 | 0.559416 |
-| logistic | Made-up | 10,000 | 5 | 3.36 ms | 8.02 ms | 0.509019 | 0.509019 |
-| logistic | Made-up | 100,000 | 10 | 27.74 ms | 120.55 ms | 0.533608 | 0.533608 |
-| multiclass | Iris flowers | 150 | 4 | 1.47 ms | 8.91 ms | 0.153265 | 0.153256 |
-| multiclass | Wines | 178 | 13 | 4.51 ms | 10.20 ms | 0.0445369 | 0.0446158 |
-| multiclass | Handwritten digits | 1,797 | 61 | 566.72 ms | 155.36 ms | 0.141345 | 0.141218 |
-| multiclass | Made-up | 100,000 | 10 | 962.41 ms | 681.63 ms | 0.0894525 | 0.089431 |
+| linear | Diabetes patients | 442 | 10 | 0.91 ms | 0.80 ms | 2859.7 | 2859.7 |
+| linear | Made-up | 1,000 | 3 | 0.03 ms | 0.75 ms | 105.476 | 105.476 |
+| linear | Made-up | 10,000 | 5 | 0.39 ms | 1.55 ms | 99.314 | 99.314 |
+| linear | Made-up | 100,000 | 10 | 10.04 ms | 24.33 ms | 100.081 | 100.081 |
+| polynomial 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.80 ms | 933.44 | 933.44 |
+| polynomial 3 | Made-up | 10,000 | 1 | 0.17 ms | 2.45 ms | 923.829 | 923.829 |
+| polynomial 3 | Made-up | 100,000 | 1 | 2.15 ms | 9.73 ms | 921.143 | 921.143 |
+| polynomial 10 | Made-up | 100,000 | 1 | 15.00 ms | 43.80 ms | 99.4852 | 99.4852 |
+| logistic | Iris flowers | 100 | 4 | 0.97 ms | 7.16 ms | 0.0594927 | 0.0594985 |
+| logistic | Tumors | 569 | 10 | 31.71 ms | 11.75 ms | 0.12841 | 0.128472 |
+| logistic | Made-up | 1,000 | 3 | 0.34 ms | 4.06 ms | 0.559416 | 0.559416 |
+| logistic | Made-up | 10,000 | 5 | 3.32 ms | 8.83 ms | 0.509019 | 0.509019 |
+| logistic | Made-up | 100,000 | 10 | 29.41 ms | 125.75 ms | 0.533608 | 0.533608 |
+| multiclass | Iris flowers | 150 | 4 | 1.62 ms | 9.29 ms | 0.153265 | 0.153256 |
+| multiclass | Wines | 178 | 13 | 4.64 ms | 8.75 ms | 0.0445369 | 0.0446158 |
+| multiclass | Handwritten digits | 1,797 | 64 | 607.02 ms | 164.41 ms | 0.141345 | 0.141218 |
+| multiclass | Made-up | 100,000 | 10 | 1018.79 ms | 609.19 ms | 0.0894525 | 0.089431 |
 
 The number after `polynomial` is the degree of the curve.
 
@@ -44,7 +44,7 @@ What they show:
 - `ml-regression` is faster in 13 of the 17 tests.
 - Both are about equally fast on the diabetes patients.
 - scikit-learn is faster with several groups when there are many rows or many inputs:
-  about 4 times on the handwritten digits, and 1.4 times on the 100,000 made-up rows. It
+  about 4 times on the handwritten digits, and 1.7 times on the 100,000 made-up rows. It
   needs fewer steps there.
 - scikit-learn is more than 2 times faster on the tumors. There, some inputs are almost
   copies of each other, such as the radius and the perimeter. Gradient descent needs
@@ -64,8 +64,7 @@ What they show:
   for both.
 - On small data, a part of the time of scikit-learn is Python itself.
 - The diabetes, iris, tumor, wine and digit datasets are real, and come with
-  scikit-learn. The pixels that are 0 in every image of the digits are left out, because
-  an input that never changes cannot be learned. The
+  scikit-learn. 3 pixels of the digits are 0 in every image: both give them no effect. The
   made-up ones follow a hidden rule with some noise.
 
 It compares four models only. scikit-learn has many more, with many more settings.

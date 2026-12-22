@@ -49,9 +49,6 @@ def made_up_groups(rows, groups, inputs):
 
 diabetes, cancer, iris = load_diabetes(), load_breast_cancer(), load_iris()
 wine, digits = load_wine(), load_digits()
-# Some pixels are 0 in every image. An input that never changes cannot be learned, so
-# ml-regression refuses it, and it is left out for both.
-pixels = digits.data[:, digits.data.std(0) > 0]
 small, medium, large = made_up(1_000, 3), made_up(10_000, 5), made_up(100_000, 10)
 curves = {rows: made_up_curve(rows) for rows in (1_000, 10_000, 100_000)}
 DATA = [
@@ -71,7 +68,7 @@ DATA = [
     ("polynomial 10", "Made-up", *curves[100_000]),
     ("multiclass", "Iris flowers", iris.data, iris.target.astype(float)),
     ("multiclass", "Wines", wine.data, wine.target.astype(float)),
-    ("multiclass", "Handwritten digits", pixels, digits.target.astype(float)),
+    ("multiclass", "Handwritten digits", digits.data, digits.target.astype(float)),
     ("multiclass", "Made-up", *made_up_groups(100_000, 5, 10)),
 ]
 
