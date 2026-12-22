@@ -1,5 +1,5 @@
-//! A machine learning library: linear, multiple linear, polynomial and logistic
-//! regression.
+//! A machine learning library: models that learn from your data, with tools to test them
+//! and draw them.
 //!
 //! ```
 //! use ml_regression::Trainer;

@@ -23,7 +23,7 @@
   <a href="https://github.com/ApplexX7/ml-regression/releases">Releases</a>
 </p>
 
-ML Regression is a small machine learning project in Rust. Give it examples, such
+ML Regression is a machine learning project in Rust. Give it examples, such
 as the size and the price of some houses, and it learns how the numbers depend on
 each other. Then it can estimate the price of a house it has never seen. It can also
 answer yes or no, such as whether a customer will buy.
@@ -846,3 +846,4 @@ What we plan to add next:
   - [ ] Decision tree
   - [ ] Random forest
   - [ ] K-means, to find rows that look alike
+  - [ ] Support vector machine (SVM), another way to sort rows into groups
