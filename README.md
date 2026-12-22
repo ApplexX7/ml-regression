@@ -26,7 +26,8 @@
 ML Regression is a machine learning project in Rust. Give it examples, such
 as the size and the price of some houses, and it learns how the numbers depend on
 each other. Then it can estimate the price of a house it has never seen. It can also
-answer yes or no, such as whether a customer will buy.
+answer yes or no, such as whether a customer will buy, or choose between several
+groups, such as the kind of a flower.
 
 There are three ways to use it:
 
@@ -37,12 +38,14 @@ There are three ways to use it:
 - 💻 **[The command line](#the-car-price-example)**, to learn how it works: four small
   example programs
 
-Four models are available, and [more are planned](#to-do):
+Five models are available, and [more are planned](#to-do):
 
 - **Linear regression** predicts a number from one value.
 - **Multiple linear regression** predicts a number from several values.
 - **Polynomial regression** predicts a number from one value, with a curve.
 - **Logistic regression** predicts yes or no, with a probability.
+- **Multi-class logistic regression** chooses one group out of several, with a
+  probability for each.
 
 All are trained with gradient descent. The algorithm is written in this project,
 without another machine learning library, so you can read all of it in
@@ -85,6 +88,7 @@ Click a row to open or close it.
 - 🔢 [Several inputs](#several-inputs)
 - 〰️ [Polynomial regression](#polynomial-regression)
 - ✅ [Logistic regression](#logistic-regression)
+- 🌸 [Several groups](#several-groups)
 - 📏 [Measure a linear model](#measure-a-linear-model)
 - 🎯 [Measure a logistic model](#measure-a-logistic-model)
 - 🔁 [Test on new data](#test-on-new-data)
@@ -236,13 +240,11 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 The app and the library have their own versions.
 
-**Library 1.4.7**:
+**Library 1.4.8**:
 
-- [Polynomial regression](#polynomial-regression): a curve, for data that does not follow
-  a straight line
-- [Cross-validation](#test-on-new-data), to see how good a model is on new data and to find
-  the best settings
-- [Graphs](#draw-graphs) of the curve, and of the scores of several choices
+- [Multi-class logistic regression](#several-groups): chooses one group out of several,
+  such as the kind of a flower, with a probability for each group
+- [Graphs](#draw-graphs) of the groups, and of the mistakes of the model
 
 Code written for earlier versions works without changes.
 
@@ -310,6 +312,8 @@ cargo add ml-regression
   [polynomial regression](#polynomial-regression), with `fit_polynomial`
 - **You want yes or no**: [logistic regression](#logistic-regression), with
   `fit_logistic`
+- **You want one group out of several**: [multi-class logistic regression](#several-groups),
+  with `fit_multiclass`
 
 All of them work in the same way: a `Trainer` learns from your data and returns a
 model, then the model answers for new values.
@@ -432,6 +436,38 @@ What the data needs:
 If an input separates the answers perfectly, such as yes for everybody above 5
 visits, there is no best model: more training only brings the probabilities closer
 to 0% and 100%. The answers are still good, but the thetas mean little.
+
+### Several groups
+
+`fit_multiclass` chooses one group out of several. The groups can be words, whole
+numbers or your own type, such as an enum:
+
+```rust
+use ml_regression::{Error, Trainer};
+
+fn main() -> Result<(), Error> {
+    // The length and the width of the petals of some iris flowers.
+    let petals = [[1.4, 0.2], [1.3, 0.2], [4.7, 1.4], [4.5, 1.5], [6.0, 2.5], [5.9, 2.1]];
+    let kinds = ["setosa", "setosa", "versicolor", "versicolor", "virginica", "virginica"];
+
+    let model = Trainer::new().fit_multiclass(&petals, &kinds)?;
+
+    // A new flower.
+    println!("{}", model.predict(&[5.0, 1.7])?);
+    // The chance of each kind, in the order of model.groups.
+    println!("{:?}", model.probabilities(&[5.0, 1.7])?);
+
+    let matrix = model.confusion_matrix(&petals, &kinds)?;
+    println!("{}", matrix.accuracy());
+    Ok(())
+}
+```
+
+- It needs at least two groups, and each one should have several rows.
+- `confusion_matrix` counts which groups the model mixes up, with `precision` and
+  `recall` for each group.
+- `read_csv_groups` reads a column of words from a CSV file.
+- For yes or no, `fit_logistic` does the same with one probability.
 
 ### Measure a linear model
 
@@ -588,6 +624,8 @@ file or show on a web page:
   several inputs
 - `polynomial_to_svg`: the data and the curve of a polynomial regression
 - `logistic_to_svg`: the data and the S-curve of a logistic regression with one input
+- `groups_to_svg`, `probabilities_to_svg` and `matrix_to_svg`: the groups of a
+  multi-class model, their probabilities, and its mistakes
 - `loss_to_svg`: how the loss goes down during training, for all the models
 - `scores_to_svg`: the scores of several choices, to find the best one
 - In 3D: `plane_3d_to_svg` and `logistic_3d_to_svg` draw a model with two inputs as a
@@ -625,26 +663,30 @@ The same data on the same computer, compared with
 
 | Model | Data | Rows | Inputs | ml-regression | scikit-learn |
 | --- | --- | --- | --- | --- | --- |
-| Linear | Diabetes patients | 442 | 10 | 0.85 ms | 0.80 ms |
-| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.65 ms |
-| Linear | Made-up | 10,000 | 5 | 0.36 ms | 1.41 ms |
-| Linear | Made-up | 100,000 | 10 | 9.68 ms | 21.57 ms |
-| Polynomial, degree 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.77 ms |
-| Polynomial, degree 3 | Made-up | 10,000 | 1 | 0.20 ms | 2.28 ms |
-| Polynomial, degree 3 | Made-up | 100,000 | 1 | 2.14 ms | 9.59 ms |
-| Polynomial, degree 10 | Made-up | 100,000 | 1 | 14.58 ms | 41.44 ms |
-| Logistic | Iris flowers | 100 | 4 | 0.96 ms | 6.82 ms |
-| Logistic | Tumors | 569 | 10 | 29.70 ms | 12.58 ms |
-| Logistic | Made-up | 1,000 | 3 | 0.32 ms | 3.50 ms |
-| Logistic | Made-up | 10,000 | 5 | 3.20 ms | 8.79 ms |
-| Logistic | Made-up | 100,000 | 10 | 28.44 ms | 140.07 ms |
+| Linear | Diabetes patients | 442 | 10 | 0.89 ms | 0.84 ms |
+| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.71 ms |
+| Linear | Made-up | 10,000 | 5 | 0.39 ms | 1.58 ms |
+| Linear | Made-up | 100,000 | 10 | 9.74 ms | 21.59 ms |
+| Polynomial, degree 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.70 ms |
+| Polynomial, degree 3 | Made-up | 10,000 | 1 | 0.19 ms | 2.28 ms |
+| Polynomial, degree 3 | Made-up | 100,000 | 1 | 2.22 ms | 9.46 ms |
+| Polynomial, degree 10 | Made-up | 100,000 | 1 | 14.30 ms | 42.16 ms |
+| Logistic | Iris flowers | 100 | 4 | 0.91 ms | 6.72 ms |
+| Logistic | Tumors | 569 | 10 | 29.90 ms | 11.26 ms |
+| Logistic | Made-up | 1,000 | 3 | 0.31 ms | 3.49 ms |
+| Logistic | Made-up | 10,000 | 5 | 3.36 ms | 8.02 ms |
+| Logistic | Made-up | 100,000 | 10 | 27.74 ms | 120.55 ms |
+| Multi-class | Iris flowers | 150 | 4 | 1.47 ms | 8.91 ms |
+| Multi-class | Wines | 178 | 13 | 4.51 ms | 10.20 ms |
+| Multi-class | Handwritten digits | 1,797 | 61 | 566.72 ms | 155.36 ms |
+| Multi-class | Made-up | 100,000 | 10 | 962.41 ms | 681.63 ms |
 
 Both give almost the same models. These are the times to train, on a laptop with an
 Intel Core i5-8350U, with scikit-learn 1.10.0. They are different on each computer,
 and on small data, a part of the time of scikit-learn is Python itself.
 
 Both are equally fast on the diabetes patients. scikit-learn is faster on the tumors, where the inputs are almost copies of each
-other. It also has many more models and settings. The
+other, and with several groups on the digits and on 100,000 rows. It also has many more models and settings. The
 [comparison](comparison/README.md) has all the results, and the program to repeat
 them.
 
@@ -747,6 +789,7 @@ ml-regression
 │   ├── polynomial.rs    Polynomial regression: the curve and its training
 │   ├── linear.rs        Gradient descent for these three models
 │   ├── logistic.rs      Logistic regression: the model, its scores and its training
+│   ├── multiclass.rs    Multi-class logistic regression, with the same training
 │   ├── loss.rs          The five losses
 │   ├── split.rs         Training data and test data, to find overfitting
 │   ├── folds.rs         Cross-validation: a test on each part of the data
@@ -842,7 +885,6 @@ What we plan to add next:
   measure the model and draw its graphs, without writing code
 - [ ] Edit the data in a table, inside the app
 - [ ] More machine learning models:
-  - [ ] Multi-class logistic regression, to choose between several groups
   - [ ] Decision tree
   - [ ] Random forest
   - [ ] K-means, to find rows that look alike
