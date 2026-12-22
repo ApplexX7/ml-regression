@@ -1,4 +1,4 @@
-//! A window to explore linear and logistic regression on any CSV file.
+//! A window to train machine learning models on any CSV file, without writing code.
 
 // Without this, Windows opens a terminal behind the window. Debug builds keep it,
 // to show error messages.

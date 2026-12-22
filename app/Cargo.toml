@@ -4,7 +4,7 @@ name = "ml-regression-app"
 version = "0.2.0"
 edition = "2024"
 license = "MIT"
-description = "A window to explore linear and logistic regression on any CSV file"
+description = "A window to train machine learning models on any CSV file, without writing code"
 publish = false
 
 [dependencies]
@@ -26,7 +26,7 @@ publisher = "ApplexX7"
 authors = ["ApplexX7 <154215979+ApplexX7@users.noreply.github.com>"]
 homepage = "https://github.com/ApplexX7/ml-regression"
 copyright = "Copyright (c) 2026 ApplexX7"
-long-description = "Learn from your data and make predictions with linear and logistic regression, without writing code."
+long-description = "Learn from your data and make predictions with machine learning models, without writing code."
 category = "Education"
 resources = [{ src = "../LICENSE", target = "LICENSE" }]
 icons = ["icons/*.png", "icons/icon.ico", "icons/icon.icns"]
