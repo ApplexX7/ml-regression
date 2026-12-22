@@ -1,6 +1,5 @@
 //! Cross-validation: several tests on different parts of the data.
 
-use crate::logistic::check_answers;
 use crate::split::shuffled;
 use crate::{Error, Split};
 use std::fmt;
@@ -82,15 +81,15 @@ use std::fmt;
 /// Do not use it for rows that follow each other in time, such as the sales of each day:
 /// the model would learn from the future.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Folds<'a, X> {
+pub struct Folds<'a, X, Y = f64> {
     x: &'a [X],
-    y: &'a [f64],
+    y: &'a [Y],
     count: usize,
     /// The part that each row belongs to.
     parts: Vec<usize>,
 }
 
-impl<'a, X: Clone> Folds<'a, X> {
+impl<'a, X: Clone, Y: Clone> Folds<'a, X, Y> {
     /// Mixes the rows and cuts them into `count` parts of the same size. If this is not
     /// possible, some have one row more.
     ///
@@ -102,25 +101,26 @@ impl<'a, X: Clone> Folds<'a, X> {
     ///
     /// Each part has at least 2 rows, because a score needs them. It fails with
     /// [`Error::InvalidFolds`] if there are not enough rows, or if `count` is below 2.
-    pub fn new(x: &'a [X], y: &'a [f64], count: usize) -> Result<Self, Error> {
+    pub fn new(x: &'a [X], y: &'a [Y], count: usize) -> Result<Self, Error> {
         Self::with_seed(x, y, count, 0)
     }
 
     /// Like [`Folds::new`], but each `seed` mixes the rows in another way.
-    pub fn with_seed(x: &'a [X], y: &'a [f64], count: usize, seed: u64) -> Result<Self, Error> {
+    pub fn with_seed(x: &'a [X], y: &'a [Y], count: usize, seed: u64) -> Result<Self, Error> {
         check_lengths(x, y)?;
         check_count(count, x.len() / 2)?;
         Ok(Self::dealt(x, y, count, &shuffled(x.len(), seed)))
     }
 
-    /// Like [`Folds::new`], for answers of yes (1) or no (0): each part has the same share
-    /// of yes, or almost.
+    /// Like [`Folds::new`], for answers such as yes (1) or no (0), or the groups of
+    /// [`Trainer::fit_multiclass`](crate::Trainer::fit_multiclass): each part has the same
+    /// share of each answer, or almost.
     ///
     /// If one answer is rare, parts that are cut without looking could have none of it.
     /// Their scores would then mean little, and a model could not even learn from them.
     ///
-    /// Each part needs at least one yes and one no, so `count` cannot be higher than the
-    /// number of the rarest answer.
+    /// Each part needs at least one row of each answer, so `count` cannot be higher than
+    /// the number of rows of the rarest one.
     ///
     /// ```
     /// use ml_regression::{Folds, Trainer};
@@ -136,33 +136,54 @@ impl<'a, X: Clone> Folds<'a, X> {
     /// # assert_eq!(scores.values.len(), 5);
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
-    pub fn balanced(x: &'a [X], y: &'a [f64], count: usize) -> Result<Self, Error> {
+    pub fn balanced(x: &'a [X], y: &'a [Y], count: usize) -> Result<Self, Error>
+    where
+        Y: PartialEq,
+    {
         Self::balanced_with_seed(x, y, count, 0)
     }
 
     /// Like [`Folds::balanced`], but each `seed` mixes the rows in another way.
     pub fn balanced_with_seed(
         x: &'a [X],
-        y: &'a [f64],
+        y: &'a [Y],
         count: usize,
         seed: u64,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, Error>
+    where
+        Y: PartialEq,
+    {
         check_lengths(x, y)?;
-        check_answers(y)?;
-        let mut order = shuffled(x.len(), seed);
-        // All the no, then all the yes. Both are still mixed.
-        order.sort_by(|&a, &b| y[a].total_cmp(&y[b]));
-        let yes = y.iter().filter(|&&y| y == 1.0).count();
-        let rarest = yes.min(y.len() - yes);
-        if rarest == 0 && !y.is_empty() {
+        // The first row of each answer, and how many rows have it.
+        let mut answers: Vec<(usize, usize)> = Vec::new();
+        let mut answer_of = Vec::with_capacity(y.len());
+        for (row, value) in y.iter().enumerate() {
+            let known = answers.iter().position(|&(first, _)| y[first] == *value);
+            let answer = known.unwrap_or_else(|| {
+                answers.push((row, 0));
+                answers.len() - 1
+            });
+            answers[answer].1 += 1;
+            answer_of.push(answer);
+            // Then at least one answer has a single row, so the parts are not possible.
+            if answers.len() > y.len() / 2 {
+                return Err(Error::InvalidFolds { count, highest: 1 });
+            }
+        }
+        if answers.len() == 1 {
             return Err(Error::SingleAnswer);
         }
+        let rarest = answers.iter().map(|&(_, rows)| rows).min().unwrap_or(0);
         check_count(count, rarest)?;
+        let mut order = shuffled(x.len(), seed);
+        // All the rows of the first answer, then of the second, and so on. Each answer
+        // stays mixed, because the sort keeps the order of equal rows.
+        order.sort_by_key(|&row| answer_of[row]);
         Ok(Self::dealt(x, y, count, &order))
     }
 
     /// Gives the rows to the parts one after the other, like cards.
-    fn dealt(x: &'a [X], y: &'a [f64], count: usize, order: &[usize]) -> Self {
+    fn dealt(x: &'a [X], y: &'a [Y], count: usize, order: &[usize]) -> Self {
         let mut parts = vec![0; x.len()];
         for (place, &row) in order.iter().enumerate() {
             parts[row] = place % count;
@@ -173,11 +194,11 @@ impl<'a, X: Clone> Folds<'a, X> {
     /// Each part as the test data, with all the others as the training data.
     ///
     /// Use it if [`Folds::scores`] is not enough, for example to draw each one.
-    pub fn splits(&self) -> impl Iterator<Item = Split<X>> {
+    pub fn splits(&self) -> impl Iterator<Item = Split<X, Y>> {
         (0..self.count).map(|part| self.split(part))
     }
 
-    fn split(&self, part: usize) -> Split<X> {
+    fn split(&self, part: usize) -> Split<X, Y> {
         let tests = self.x.len().div_ceil(self.count);
         let mut split = Split {
             train_x: Vec::with_capacity(self.x.len()),
@@ -185,14 +206,14 @@ impl<'a, X: Clone> Folds<'a, X> {
             test_x: Vec::with_capacity(tests),
             test_y: Vec::with_capacity(tests),
         };
-        for ((x, &y), &row_part) in self.x.iter().zip(self.y).zip(&self.parts) {
+        for ((x, y), &row_part) in self.x.iter().zip(self.y).zip(&self.parts) {
             let (to_x, to_y) = if row_part == part {
                 (&mut split.test_x, &mut split.test_y)
             } else {
                 (&mut split.train_x, &mut split.train_y)
             };
             to_x.push(x.clone());
-            to_y.push(y);
+            to_y.push(y.clone());
         }
         split
     }
@@ -220,7 +241,10 @@ impl<'a, X: Clone> Folds<'a, X> {
     /// # assert!(errors.mean() < 20.0, "{errors}");
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
-    pub fn scores<E>(&self, score: impl FnMut(&Split<X>) -> Result<f64, E>) -> Result<Scores, E> {
+    pub fn scores<E>(
+        &self,
+        score: impl FnMut(&Split<X, Y>) -> Result<f64, E>,
+    ) -> Result<Scores, E> {
         let mut score = score;
         let values = self.splits().map(|split| score(&split));
         Ok(Scores {
@@ -229,7 +253,7 @@ impl<'a, X: Clone> Folds<'a, X> {
     }
 }
 
-fn check_lengths<X>(x: &[X], y: &[f64]) -> Result<(), Error> {
+fn check_lengths<X, Y>(x: &[X], y: &[Y]) -> Result<(), Error> {
     if x.len() == y.len() {
         Ok(())
     } else {
@@ -368,10 +392,9 @@ mod tests {
         assert_eq!(balanced(&[0.0, 1.0, 0.0, 1.0, 0.0], 3), error(3, 2));
         assert_eq!(balanced(&[0.0, 1.0, 0.0, 0.0], 2), error(2, 1));
         assert_eq!(balanced(&[1.0; 4], 2), Err(Error::SingleAnswer));
-        assert_eq!(
-            balanced(&[0.0, 2.0], 2),
-            Err(Error::InvalidAnswer { index: 1 })
-        );
+        // Any answers, not only 0 and 1.
+        assert_eq!(balanced(&[0.0, 2.0, 2.0, 0.0, 5.0, 5.0], 2), Ok(()));
+        assert_eq!(balanced(&[0.0, 2.0, 3.0], 2), error(2, 1));
         assert_eq!(balanced(&[], 2), error(2, 0));
     }
 

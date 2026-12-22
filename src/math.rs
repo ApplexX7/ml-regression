@@ -24,6 +24,13 @@ pub(crate) fn sigmoid_all(values: &mut [f64]) {
     }
 }
 
+/// Replaces each `x` by `e^x`.
+pub(crate) fn exp_all(values: &mut [f64]) {
+    for value in values {
+        *value = exp(*value);
+    }
+}
+
 /// `1 / n!` for n from 13 to 0.
 const EXP_FACTORS: [f64; 14] = {
     let mut factors = [1.0; 14];

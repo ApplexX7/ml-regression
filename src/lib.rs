@@ -19,21 +19,23 @@
 //! [`Model::loss`].
 //!
 //! To answer yes or no instead of estimating a number, see
-//! [`Trainer::fit_logistic`] and [`LogisticModel`].
+//! [`Trainer::fit_logistic`] and [`LogisticModel`]. To choose one group out of several,
+//! such as the kind of a flower, see [`Trainer::fit_multiclass`].
 //!
 //! # The loss of a model
 //!
 //! There are two ways to get it:
 //!
 //! - **Only the last one**: train as usual, then ask the model. This is the fastest.
-//!   See [`Model::loss`], [`MultiModel::loss`], [`PolynomialModel::loss`] and
-//!   [`LogisticModel::log_loss`].
+//!   See [`Model::loss`], [`MultiModel::loss`], [`PolynomialModel::loss`],
+//!   [`LogisticModel::log_loss`] and [`MulticlassModel::log_loss`].
 //! - **The one of every step**, to see how the model learns: train with
 //!   [`Trainer::fit_with_losses`], [`Trainer::fit_multi_with_losses`],
-//!   [`Trainer::fit_polynomial_with_losses`] or [`Trainer::fit_logistic_with_losses`].
+//!   [`Trainer::fit_polynomial_with_losses`], [`Trainer::fit_logistic_with_losses`] or
+//!   [`Trainer::fit_multiclass_with_losses`].
 //!
-//! Both give the same model. For linear regression, both take the same time. For
-//! logistic regression, the loss of every step makes training 2 to 3 times slower,
+//! Both give the same model. For linear and polynomial regression, both take the same
+//! time. For logistic regression, with two groups or more, the loss of every step makes training 2 to 3 times slower,
 //! because each one needs all the rows.
 //!
 //! ```
@@ -88,7 +90,8 @@
 //!
 //! For linear regression, compare [`MultiModel::r_squared`] or [`MultiModel::loss`].
 //! For logistic regression, compare [`LogisticModel::accuracy`] or
-//! [`LogisticModel::log_loss`]. With only a few test rows, the scores depend a lot on
+//! [`LogisticModel::log_loss`], and for several groups [`MulticlassModel::accuracy`] or
+//! [`MulticlassModel::log_loss`]. With only a few test rows, the scores depend a lot on
 //! which rows these are. Cross-validation solves this: [`Folds`] cuts the data into parts,
 //! and tests on each of them once. It also finds the best settings, such as the degree of a
 //! curve or the strength of the regularization.
@@ -109,16 +112,19 @@
 //! - `Plot::scores_to_svg`: the scores of several choices, such as the degrees of a curve.
 //!   It shows which one is the best, and where overfitting starts.
 //! - `Plot::effects_to_svg`: how much each input counts, from
-//!   [`MultiModel::input_effects`] or [`LogisticModel::input_effects`]. It shows if the
+//!   [`MultiModel::input_effects`] or [`LogisticModel::input_effects`], or one group of
+//!   [`MulticlassModel::input_effects`]. It shows if the
 //!   model relies on one input only, and which inputs you could leave out.
 //!
 //! # Optional features
 //!
 //! - `csv`: reads datasets from CSV files, saves and loads trained models
 //! - `plot`: draws SVG images with `Plot`: the line of linear regression, the estimates
-//!   with several inputs, the curves of polynomial and logistic regression, the loss during training, how
-//!   much each input counts, and in 3D: the surface of a model with two inputs, and the
-//!   loss with the path of the training. The colors can be chosen with `Color`.
+//!   with several inputs, the curves of polynomial and logistic regression, the loss
+//!   during training, how much each input counts, the scores of a cross-validation, the
+//!   groups of a multi-class model and its confusion matrix, and in 3D: the surface of a
+//!   model with two inputs, and the loss with the path of the training. The colors can be
+//!   chosen with `Color`.
 
 #![warn(missing_docs)]
 
@@ -133,6 +139,7 @@ mod logistic;
 mod loss;
 mod math;
 mod multi;
+mod multiclass;
 #[cfg(feature = "plot")]
 mod plot;
 mod polynomial;
@@ -142,11 +149,12 @@ mod split;
 pub use color::Color;
 pub use error::Error;
 #[cfg(feature = "csv")]
-pub use file::{FileError, csv_columns, read_csv, read_csv_multi};
+pub use file::{FileError, csv_columns, read_csv, read_csv_groups, read_csv_multi};
 pub use folds::{Folds, Scores};
 pub use logistic::{ConfusionMatrix, LogisticModel};
 pub use loss::Loss;
 pub use multi::MultiModel;
+pub use multiclass::{GroupMatrix, MulticlassModel};
 #[cfg(feature = "plot")]
 pub use plot::Plot;
 pub use polynomial::PolynomialModel;
@@ -220,8 +228,8 @@ impl Model {
     }
 }
 
-/// Trains a [`Model`], a [`MultiModel`], a [`PolynomialModel`] or a [`LogisticModel`]
-/// with gradient descent.
+/// Trains a [`Model`], a [`MultiModel`], a [`PolynomialModel`], a [`LogisticModel`] or a
+/// [`MulticlassModel`] with gradient descent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trainer {
     /// `None` until the user chooses one.
@@ -256,8 +264,8 @@ impl Trainer {
 
     /// Sets the size of each step. It must be greater than 0.
     ///
-    /// The default is 0.1 for linear regression. For logistic regression, the best
-    /// safe value is calculated from the data, so there is usually no reason to
+    /// The default is 0.1 for linear and polynomial regression. For logistic regression,
+    /// with two groups or more, the best safe value is calculated from the data, so there is usually no reason to
     /// set it.
     ///
     /// Too high and training fails with [`Error::Diverged`]; too low and it
@@ -320,6 +328,9 @@ impl Trainer {
     /// logistic: log loss           + regularization * sum(theta²) / 2
     /// ```
     ///
+    /// For several groups, it is the same as for logistic regression, with the thetas of
+    /// all the groups.
+    ///
     /// With `m` rows, this is the same as `alpha = regularization * m` for `Ridge` and
     /// `C = 1 / (regularization * m)` for `LogisticRegression` in scikit-learn, with
     /// standardized inputs.
@@ -328,12 +339,14 @@ impl Trainer {
         self
     }
 
-    /// Sets how many processor cores logistic regression may use.
+    /// Sets how many processor cores logistic regression may use, with two groups or
+    /// more.
     ///
     /// By default, it uses several only if there is enough data to make it faster.
     /// The result is exactly the same with any number. 0 means the default.
     ///
-    /// Linear regression does not need this: it is already fast on one core.
+    /// Linear and polynomial regression do not need this: they are already fast on one
+    /// core.
     pub fn threads(mut self, threads: usize) -> Self {
         self.threads = NonZeroUsize::new(threads);
         self
