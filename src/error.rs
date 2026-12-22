@@ -29,6 +29,9 @@ pub enum Error {
     ConstantX,
     /// An input has the same value in every row, so its effect cannot be
     /// learned.
+    ///
+    /// Training does not return it anymore: such an input gets a theta of 0, because it
+    /// cannot have an effect. It stays for code that already matches it.
     ConstantInput {
         /// Position of the input in the rows, starting at 0.
         index: usize,

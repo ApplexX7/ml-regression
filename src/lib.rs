@@ -415,6 +415,18 @@ impl Trainer {
     /// # Ok::<(), ml_regression::Error>(())
     /// ```
     pub fn fit_and_test(&self, data: &Split<f64>) -> Result<(Model, Losses), Error> {
+        if let [first, ..] = data.train_x[..]
+            && data.train_x.iter().all(|&x| x == first)
+            && data.train_x.len() == data.train_y.len()
+            && data
+                .train_x
+                .iter()
+                .chain(&data.train_y)
+                .all(|v| v.is_finite())
+            && data.train_x.len() >= 2
+        {
+            return Err(Error::ConstantX);
+        }
         let rows = |x: &[f64]| x.iter().map(|&x| [x]).collect();
         let result = self.fit_multi_and_test(&Split::<[f64; 1]> {
             train_x: rows(&data.train_x),
@@ -430,7 +442,6 @@ impl Trainer {
                 },
                 losses,
             )),
-            Err(Error::ConstantInput { .. }) => Err(Error::ConstantX),
             Err(error) => Err(error),
         }
     }

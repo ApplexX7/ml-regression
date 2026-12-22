@@ -241,7 +241,8 @@ impl Trainer {
     /// in Rust, so use whole numbers for groups.
     ///
     /// There must be at least two different groups, and each one should have several
-    /// rows. Training works like [`Trainer::fit_logistic`], with the same settings: the
+    /// rows. An input with the same value in every row cannot have an effect, so its
+    /// thetas are 0. Training works like [`Trainer::fit_logistic`], with the same settings: the
     /// inputs are standardized, the learning rate is calculated from the data, and large
     /// data uses several processor cores.
     ///
@@ -714,10 +715,6 @@ mod tests {
             fit(&[[1.0], [f64::NAN]], &["a", "b"]),
             Error::NonFiniteInput
         );
-        assert_eq!(
-            fit(&[[1.0], [1.0]], &["a", "b"]),
-            Error::ConstantInput { index: 0 }
-        );
 
         let model = Trainer::new().fit_multiclass(&x, &["a", "b", "b"]).unwrap();
         let unknown = Error::UnknownGroup { index: 1 };
@@ -738,6 +735,29 @@ mod tests {
                 found: 2
             })
         );
+    }
+
+    #[test]
+    fn an_input_that_never_changes_has_no_effect() {
+        let (x, y) = clusters(90, 3, 2);
+        let with: Vec<Vec<f64>> = x.iter().map(|row| vec![row[0], -3.0, row[1]]).collect();
+        let model = Trainer::new().fit_multiclass(&with, &y).unwrap();
+        let without = Trainer::new().fit_multiclass(&x, &y).unwrap();
+        for (thetas, expected) in model.thetas.iter().zip(&without.thetas) {
+            assert_eq!([thetas[0], thetas[2]], expected[..]);
+            assert_eq!(thetas[1], 0.0);
+        }
+        assert_eq!(model.theta0s, without.theta0s);
+
+        // A rare input can never change in one part of a cross-validation.
+        let mut rare = with.clone();
+        rare[0][1] = 5.0;
+        let folds = Folds::balanced(&rare, &y, 5).unwrap();
+        let scores = folds.scores(|data| {
+            let model = Trainer::new().fit_multiclass(&data.train_x, &data.train_y)?;
+            model.accuracy(&data.test_x, &data.test_y)
+        });
+        assert_eq!(scores.unwrap().values.len(), 5);
     }
 
     #[test]
