@@ -10,6 +10,7 @@ mod dialogs;
 mod fitted;
 mod folder;
 mod graphs;
+mod groups;
 mod home;
 mod icon;
 mod kind;

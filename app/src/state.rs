@@ -2,13 +2,16 @@
 //! everything can be tested without opening a window.
 
 use crate::fitted::{
-    Check, Fitted, Job, Moment, Outcome, PARTS, SEARCHED_DEGREES, best_degree, first_columns,
+    Check, Fitted, Job, Moment, Outcome, PARTS, SEARCHED_DEGREES, best_degree, first_columns, named,
 };
 use crate::folder::Folder;
+use crate::groups::MOST_IN_POINTS;
 use crate::kind::{ModelKind, Task};
 use crate::settings::Settings;
 use crate::table::Table;
-use ml_regression::{ConfusionMatrix, Error, Loss, Losses, Plot, Scores, Split, Trainer};
+use ml_regression::{
+    ConfusionMatrix, Error, GroupMatrix, Loss, Losses, Plot, Scores, Split, Trainer,
+};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -171,11 +174,16 @@ pub struct State {
     /// answers of the table, and which of its two words means yes.
     pub answer_index: usize,
     pub yes_index: usize,
+    /// For multi-class logistic regression: the column with the groups, as a position in
+    /// the groups of the table.
+    pub group_index: usize,
 
     /// What the data in use is for.
     pub task: Task,
     /// The words for no and yes, in this order.
     pub words: [String; 2],
+    /// The names of the groups. A group is a position in this list.
+    pub group_names: Vec<String>,
     /// The names of the inputs.
     pub x_columns: Vec<String>,
     pub y_column: String,
@@ -252,8 +260,10 @@ impl State {
             y_index: 1,
             answer_index: 0,
             yes_index: 1,
+            group_index: 0,
             task: Task::Number,
             words: [String::new(), String::new()],
+            group_names: Vec::new(),
             x_columns: Vec::new(),
             y_column: String::new(),
             x: Vec::new(),
@@ -411,11 +421,17 @@ impl State {
     pub fn show_columns(&mut self) {
         self.screen = Screen::Columns;
         let mut text = format!("Read {} rows from {}", self.table.len(), self.source);
-        // Logistic regression can use columns with two words.
+        // Logistic regression can use columns with two words, and multi-class logistic
+        // regression columns with groups.
         let is_answer = |hidden: &String| {
+            let named = |name: &String| hidden.starts_with(&format!("{name} ("));
             let mut answers = self.table.answers.iter().filter(|a| a.column.is_none());
-            self.kind == ModelKind::Logistic
-                && answers.any(|a| hidden.starts_with(&format!("{} (", a.name)))
+            let mut groups = self.table.groups.iter().filter(|g| g.column.is_none());
+            match self.kind {
+                ModelKind::Logistic => answers.any(|a| named(&a.name)),
+                ModelKind::Multiclass => groups.any(|g| named(&g.name)),
+                _ => false,
+            }
         };
         let hidden = self.table.hidden.iter().filter(|h| !is_answer(h));
         let hidden: Vec<&str> = hidden.map(String::as_str).collect();
@@ -430,6 +446,7 @@ impl State {
     pub fn y_position(&self) -> Option<usize> {
         match self.kind {
             ModelKind::Logistic => self.table.answers.get(self.answer_index)?.column,
+            ModelKind::Multiclass => self.table.groups.get(self.group_index)?.column,
             _ => Some(self.y_index),
         }
     }
@@ -456,6 +473,12 @@ impl State {
             }
             ModelKind::Logistic if inputs == 0 => Some("Choose at least 1 input"),
             ModelKind::Logistic => None,
+            ModelKind::Multiclass if self.table.groups.is_empty() => Some(
+                "No column has 3 to 20 different answers, each on 2 rows or more, such as the \
+                 kinds of a flower",
+            ),
+            ModelKind::Multiclass if inputs == 0 => Some("Choose at least 1 input"),
+            ModelKind::Multiclass => None,
             _ if columns < 2 => {
                 Some("Your data has only 1 column of numbers. Choose Logistic regression.")
             }
@@ -485,7 +508,12 @@ impl State {
             .map(|row| chosen.iter().map(|&i| columns[i].values[row]).collect())
             .collect();
         let task = self.kind.task();
-        let (y, y_name) = if task == Task::YesNo {
+        let (y, y_name) = if task == Task::Groups {
+            let groups = &self.table.groups[self.group_index];
+            self.group_names = groups.names.clone();
+            let y = groups.group.iter().map(|&group| group as f64).collect();
+            (y, &groups.name)
+        } else if task == Task::YesNo {
             let answers = &self.table.answers[self.answer_index];
             let is_yes = |&second: &bool| f64::from(usize::from(second) == self.yes_index);
             let words = [1 - self.yes_index, self.yes_index].map(|i| answers.words[i].clone());
@@ -778,9 +806,10 @@ impl State {
             return None;
         };
         // Always giving the most common answer is not better than a guess.
-        let guess = if self.yes_no() {
-            let yes = split.train_y.iter().sum::<f64>() / split.train_y.len() as f64;
-            yes.max(1.0 - yes)
+        let guess = if self.task.classifies() {
+            let y = &split.train_y;
+            let most = y.iter().map(|a| y.iter().filter(|b| *b == a).count()).max();
+            most.unwrap_or(0) as f64 / y.len() as f64
         } else {
             0.0
         };
@@ -815,7 +844,7 @@ impl State {
             return Some((last, model.clone()));
         }
         if self.moments.len() < 2 {
-            let start = Fitted::untrained(model.task(), model.thetas().len());
+            let start = model.untrained();
             return Some((None, start.towards(model, f64::from(time))));
         }
         // The first steps change the most, so they get more time.
@@ -833,13 +862,13 @@ impl State {
 
     /// The line or the curve of a model, if it has one input.
     pub fn curve(&self, model: &Fitted) -> Option<Vec<[f64; 2]>> {
-        if self.x_columns.len() != 1 {
+        if self.x_columns.len() != 1 || self.task == Task::Groups {
             return None;
         }
         let (min, max) = limits(&self.first_input())?;
         let pieces = match model.task() {
             Task::Number => 1,
-            Task::Curve | Task::YesNo => CURVE_PIECES,
+            Task::Curve | Task::YesNo | Task::Groups => CURVE_PIECES,
         };
         let x = (0..=pieces).map(|i| min + (max - min) * f64::from(i) / f64::from(pieces));
         let rows: Vec<Vec<f64>> = x.map(|x| vec![x]).collect();
@@ -852,6 +881,8 @@ impl State {
     pub fn theta_values(&self) -> Vec<f64> {
         match (&self.model, self.task) {
             (Some(Fitted::Polynomial(model)), _) => model.coefficients(),
+            // Each group has its own thetas.
+            (Some(Fitted::Multiclass(_)), _) | (None, Task::Groups) => Vec::new(),
             (Some(model), _) => [model.theta0()]
                 .into_iter()
                 .chain(model.thetas().iter().copied())
@@ -864,6 +895,63 @@ impl State {
     /// Whether the data in use is for yes and no.
     pub fn yes_no(&self) -> bool {
         self.task == Task::YesNo
+    }
+
+    /// The curve of the probability of each group, for a model with one input.
+    pub fn group_curves(&self, model: &Fitted) -> Option<Vec<(usize, Vec<[f64; 2]>)>> {
+        if self.x_columns.len() != 1 {
+            return None;
+        }
+        let (min, max) = limits(&self.first_input())?;
+        let pieces = 0..=CURVE_PIECES;
+        let x = pieces.map(|i| min + (max - min) * f64::from(i) / f64::from(CURVE_PIECES));
+        let chances: Vec<(f64, Vec<(usize, f64)>)> = x
+            .map(|x| Some((x, model.probabilities(&[x])?)))
+            .collect::<Option<_>>()?;
+        let groups = chances.first()?.1.iter().map(|&(group, _)| group);
+        let curve = |(i, group): (usize, usize)| -> (usize, Vec<[f64; 2]>) {
+            let points = chances.iter().map(|(x, chances)| [*x, chances[i].1]);
+            (group, points.collect())
+        };
+        Some(groups.enumerate().map(curve).collect())
+    }
+
+    /// The right and wrong answers of a model with groups, on new data if there was a test.
+    pub fn group_matrix(&self, model: &Fitted) -> Option<GroupMatrix<usize>> {
+        let part = self.parts().pop()?;
+        model.group_matrix(part.x, part.y)
+    }
+
+    /// Whether the graph of the model shows the rows. Otherwise, it shows a matrix of the
+    /// right and wrong answers.
+    pub fn shows_points(&self) -> bool {
+        match self.task {
+            Task::YesNo => !self.has_several_inputs(),
+            Task::Groups => self.x_columns.len() <= 2 && self.group_names.len() <= MOST_IN_POINTS,
+            Task::Number | Task::Curve => true,
+        }
+    }
+
+    /// The probability of each group for the numbers in the prediction fields, from the
+    /// most likely one.
+    pub fn group_probabilities(&self) -> Option<Vec<(String, f64)>> {
+        let x: Vec<f64> = self
+            .inputs
+            .iter()
+            .map(|text| number(text))
+            .collect::<Option<_>>()?;
+        let chances = self.model.as_ref()?.probabilities(&x)?;
+        let mut chances: Vec<(String, f64)> = chances
+            .into_iter()
+            .map(|(group, chance)| {
+                (
+                    self.group_names.get(group).cloned().unwrap_or_default(),
+                    chance,
+                )
+            })
+            .collect();
+        chances.sort_by(|a, b| b.1.total_cmp(&a.1));
+        Some(chances)
     }
 
     pub fn has_several_inputs(&self) -> bool {
@@ -896,6 +984,7 @@ impl State {
     /// Whether there is something to see on a graph.
     pub fn has_graph(&self, tab: Tab) -> bool {
         match tab {
+            Tab::Model if self.task == Task::Groups => self.model.is_some() || self.shows_points(),
             Tab::Model => !self.has_several_inputs() || self.model.is_some(),
             Tab::Loss => self.losses.as_ref().is_some_and(|l| l.train.len() > 1),
             Tab::Inputs => self.has_several_inputs() && self.model.is_some(),
@@ -933,14 +1022,14 @@ impl State {
         let Some(model) = &self.model else {
             return self.error("Train the model before saving it".to_string());
         };
-        match model.save(path) {
+        match model.save(path, &self.group_names) {
             Ok(()) => self.info(format!("Model saved to {}", path.display())),
             Err(e) => self.error(format!("Cannot save {}: {e}", path.display())),
         }
     }
 
     pub fn load_model(&mut self, path: &Path) {
-        match Fitted::load(path, self.task) {
+        match Fitted::load(path, self.task, &self.group_names) {
             Ok(model) if model.inputs() != self.x_columns.len() => self.error(format!(
                 "Cannot use {}: the number of inputs is {}, but you chose {}",
                 path.display(),
@@ -981,7 +1070,7 @@ impl State {
         Some(match self.tab {
             Tab::Loss => {
                 let losses = self.losses.as_ref()?;
-                let name = match self.yes_no() {
+                let name = match self.task.classifies() {
                     true => "Log loss",
                     false => "Mean squared error",
                 };
@@ -996,6 +1085,34 @@ impl State {
                 Plot::new()
                     .title(format!("What counts for {y}"))
                     .effects_to_svg(&names, &effects)
+            }
+            Tab::Model if self.task == Task::Groups => {
+                let names = &self.group_names;
+                let groups: Vec<String> =
+                    self.y.iter().map(|&g| names[g as usize].clone()).collect();
+                let model = model.and_then(Fitted::as_multiclass);
+                let named_model = model.map(|model| named(model, names));
+                let plot = Plot::new().title(format!("{y} by {x}"));
+                if !self.shows_points() {
+                    let matrix = self.group_matrix(self.model.as_ref()?)?;
+                    let matrix = GroupMatrix {
+                        groups: matrix.groups.iter().map(|&g| names[g].clone()).collect(),
+                        counts: matrix.counts,
+                    };
+                    Plot::new()
+                        .title(format!("Right and wrong answers for {y}"))
+                        .matrix_to_svg(&matrix)
+                } else if self.x_columns.len() == 1 {
+                    plot.x_label(x).y_label("Probability").probabilities_to_svg(
+                        &self.x,
+                        &groups,
+                        named_model.as_ref()?,
+                    )
+                } else {
+                    plot.x_label(&self.x_columns[0])
+                        .y_label(&self.x_columns[1])
+                        .groups_to_svg(&self.x, &groups, named_model.as_ref())
+                }
             }
             Tab::Model if self.yes_no() && self.has_several_inputs() => {
                 let part = self.parts().pop()?;
@@ -1633,7 +1750,9 @@ mod tests {
         assert_eq!(state.model_at(0.5), None);
         train(&mut state);
         let (step, model) = state.model_at(0.0).unwrap();
-        assert_eq!((step, model), (Some(0), Fitted::untrained(Task::YesNo, 1)));
+        let untrained = state.model.as_ref().unwrap().untrained();
+        assert_eq!((step, model.clone()), (Some(0), untrained));
+        assert_eq!((model.task(), model.thetas()), (Task::YesNo, &[0.0][..]));
         let (step, model) = state.model_at(1.0).unwrap();
         assert_eq!(Some(model.clone()), state.model);
         assert_eq!(step, state.losses.as_ref().map(|l| l.train.len() - 1));
@@ -1715,7 +1834,7 @@ mod tests {
 
     #[test]
     fn each_model_can_learn_from_its_example() {
-        for (kind, inputs) in ModelKind::ALL.into_iter().zip([1, 3, 1, 2]) {
+        for (kind, inputs) in ModelKind::ALL.into_iter().zip([1, 3, 1, 2, 2]) {
             let mut state = State::empty();
             state.kind = kind;
             state.pasted = "my own text".to_string();
@@ -1867,5 +1986,114 @@ mod tests {
         let checked = state.checked.unwrap();
         assert_eq!(checked.task, Task::YesNo);
         assert!(checked.scores[0].1.mean() > 0.6);
+    }
+
+    /// Flowers of three kinds, with two sizes.
+    const FLOWERS: &str = "length,width,kind\n1.4,0.2,setosa\n1.3,0.3,setosa\n1.5,0.2,setosa\n\
+                           1.6,0.4,setosa\n1.4,0.3,setosa\n4.5,1.5,versicolor\n4.0,1.2,versicolor\n\
+                           4.7,1.4,versicolor\n4.2,1.3,versicolor\n4.4,1.4,versicolor\n\
+                           5.6,2.1,virginica\n6.0,2.5,virginica\n5.5,1.9,virginica\n\
+                           5.8,2.2,virginica\n6.1,2.3,virginica\n";
+
+    fn flowers() -> State {
+        let mut state = State::empty();
+        state.kind = ModelKind::Multiclass;
+        state.load(FLOWERS, "flowers");
+        assert_eq!(state.columns_problem(), None);
+        state.selected = vec![true, true];
+        state.use_columns();
+        state
+    }
+
+    #[test]
+    fn chooses_groups() {
+        let mut state = flowers();
+        assert_eq!(state.task, Task::Groups);
+        assert_eq!(state.x_columns, ["length", "width"]);
+        assert_eq!(state.group_names, ["setosa", "versicolor", "virginica"]);
+        assert_eq!(state.y_column, "kind");
+        assert!(state.shows_points() && state.has_graph(Tab::Model));
+        train(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        assert!(state.scores()[0].unwrap() > 0.99);
+        state.inputs = vec!["5.9".to_string(), "2.4".to_string()];
+        let chances = state.group_probabilities().unwrap();
+        assert_eq!(chances[0].0, "virginica");
+        assert!(chances[0].1 > 0.5 && chances[0].1 >= chances[1].1);
+        let matrix = state.group_matrix(state.model.as_ref().unwrap()).unwrap();
+        assert_eq!(matrix.counts.iter().flatten().sum::<usize>(), 15);
+        assert!(state.svg().unwrap().unwrap().contains("virginica"));
+        assert!(state.has_graph(Tab::Inputs) && state.effects().unwrap().len() == 2);
+        assert!(state.theta_values().is_empty());
+        state.tab = Tab::Loss;
+        assert!(state.svg().unwrap().unwrap().contains("Log loss"));
+
+        // With one input, the graph shows the probability of each group.
+        state.selected = vec![true, false];
+        state.use_columns();
+        train(&mut state);
+        let curves = state.group_curves(state.model.as_ref().unwrap()).unwrap();
+        assert_eq!(curves.len(), 3);
+        assert!(
+            curves
+                .iter()
+                .all(|(_, curve)| curve.len() as u32 == CURVE_PIECES + 1)
+        );
+        state.tab = Tab::Model;
+        assert!(state.svg().unwrap().unwrap().contains("<svg"));
+    }
+
+    #[test]
+    fn tests_groups_and_saves_them() {
+        let file = TempFile::new("groups.csv", b"");
+        let mut state = flowers();
+        state.test = true;
+        train(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        assert!(state.split.as_ref().unwrap().test_y.len() == 3);
+        state.check(false);
+        wait(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        assert!(state.checked.as_ref().unwrap().scores[0].1.mean() > 0.9);
+
+        let model = state.model.clone();
+        state.save_model(&file.0);
+        state.reset();
+        state.load_model(&file.0);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        assert_eq!(state.model, model);
+    }
+
+    #[test]
+    fn shows_the_right_and_wrong_answers_of_many_inputs() {
+        let mut state = State::empty();
+        state.kind = ModelKind::Multiclass;
+        let rows: String = (0..30)
+            .map(|i| format!("{i},{},{},g{}\n", i % 7, i % 5, i / 10))
+            .collect();
+        state.load(&format!("a,b,c,group\n{rows}"), "test");
+        // b and c are whole numbers with 7 and 5 values: they could be groups too.
+        let names: Vec<&str> = state.table.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["b", "c", "group"]);
+        state.group_index = 2;
+        state.selected = vec![true, true, true];
+        state.use_columns();
+        assert_eq!(state.x_columns.len(), 3);
+        assert!(!state.shows_points() && !state.has_graph(Tab::Model));
+        train(&mut state);
+        assert!(state.has_graph(Tab::Model));
+        assert!(state.svg().unwrap().unwrap().contains("g2"));
+    }
+
+    #[test]
+    fn needs_a_column_with_groups() {
+        let mut state = with_data(LINE);
+        state.kind = ModelKind::Multiclass;
+        assert!(
+            state
+                .columns_problem()
+                .unwrap()
+                .contains("3 to 20 different answers")
+        );
     }
 }

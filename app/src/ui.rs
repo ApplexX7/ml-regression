@@ -5,7 +5,7 @@ use crate::kind::Task;
 use crate::settings::Settings;
 use crate::splash::Splash;
 use crate::state::{self, HIGHEST_DEGREE, Screen, State, Summary, THETA_FILE, Verdict};
-use crate::{columns, dialogs, home, preferences, screenshot, settings, start, theme};
+use crate::{columns, dialogs, groups, home, preferences, screenshot, settings, start, theme};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, ColorImage, ComboBox, Context, DragValue, Grid,
     Label, Layout, Panel, RichText, ScrollArea, Slider, TextEdit, Ui, Window,
@@ -22,7 +22,8 @@ const HELP: [(&str, &str); 14] = [
         "This app learns from your data, then makes predictions. Linear regression predicts a \
          number, such as a price, from one value. Multiple linear regression uses several values. \
          Polynomial regression draws a curve through one value. Logistic regression answers yes \
-         or no, with a probability.",
+         or no, with a probability. Multi-class logistic regression chooses one group out of \
+         several, such as the kind of a flower.",
     ),
     (
         "1. Choose a model and your data",
@@ -33,7 +34,8 @@ const HELP: [(&str, &str); 14] = [
         "2. Choose the columns",
         "X is the number you know, and Y is what you want to predict. With several inputs, check \
          all the numbers you know. For logistic regression, Y needs exactly 2 different answers, \
-         such as yes and no, or 1 and 0. Choose the one that means yes.",
+         such as yes and no, or 1 and 0. Choose the one that means yes. For multi-class \
+         logistic regression, Y needs 3 to 20 different answers, such as the kinds of a flower.",
     ),
     (
         "3. Train",
@@ -312,7 +314,7 @@ impl App {
             return;
         };
         let score = |scores: &ml_regression::Scores| match checked.task {
-            Task::YesNo => format!(
+            Task::YesNo | Task::Groups => format!(
                 "{:.1}% ± {:.1}%",
                 scores.mean() * 100.0,
                 scores.deviation() * 100.0
@@ -326,7 +328,7 @@ impl App {
             }
         };
         let name = match checked.task {
-            Task::YesNo => "Accuracy".to_string(),
+            Task::YesNo | Task::Groups => "Accuracy".to_string(),
             Task::Number | Task::Curve => checked.loss.to_string(),
         };
         match (&checked.scores[..], checked.best) {
@@ -349,7 +351,7 @@ impl App {
             }
         }
         let better = match checked.task {
-            Task::YesNo => "Higher is better",
+            Task::YesNo | Task::Groups => "Higher is better",
             Task::Number | Task::Curve => "Lower is better",
         };
         ui.weak(format!(
@@ -360,13 +362,13 @@ impl App {
     fn result(&mut self, ui: &mut Ui) {
         let summary = self.state.summary();
         let state = &self.state;
-        let score = if state.yes_no() {
+        let score = if state.task.classifies() {
             "Accuracy"
         } else {
             "R² score"
         };
         let scores = &summary.scores;
-        let logistic = state.yes_no();
+        let logistic = state.task.classifies();
         let optional = |value: Option<f64>| value.map_or("-".to_string(), number);
         let percent = |value: Option<f64>| match value {
             Some(value) if logistic => format!("{:.1}%", value * 100.0),
@@ -392,15 +394,18 @@ impl App {
                 ui.end_row();
             }
         });
-        if logistic {
-            self.mistakes(ui, &summary);
-        } else {
-            self.loss(ui, &summary);
+        match state.task {
+            Task::YesNo => self.mistakes(ui, &summary),
+            Task::Groups => {}
+            Task::Number | Task::Curve => self.loss(ui, &summary),
         }
         self.verdict(ui, &summary);
 
         ui.add_space(4.0);
         let state = &self.state;
+        if state.task == Task::Groups {
+            return groups::thetas(ui, state);
+        }
         Grid::new("thetas").num_columns(2).show(ui, |ui| {
             for (i, theta) in state.theta_values().into_iter().enumerate() {
                 let name = match (i, state.task) {
@@ -511,8 +516,10 @@ impl App {
             ui.colored_label(ui.visuals().error_fg_color, text);
         } else if state.inputs.iter().any(is_empty) {
             ui.label("Type a value in each field");
-        } else if state.yes_no() && state.model.is_none() {
+        } else if state.task.classifies() && state.model.is_none() {
             ui.label("Train the model to get an answer");
+        } else if state.task == Task::Groups {
+            groups::prediction(ui, state);
         } else if let Some(y) = state.prediction() {
             let name = short(&state.y_column);
             let [no, yes] = &state.words;
