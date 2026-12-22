@@ -36,13 +36,20 @@ fn main() -> Result<(), Box<dyn error::Error>> {
         let start = Instant::now();
         let found = if let Some(degree) = degree {
             let model = trainer.fit_polynomial(&first, &y, degree)?;
-            [vec![model.center, model.scale, model.theta0], model.thetas]
+            vec![vec![model.center, model.scale, model.theta0], model.thetas]
+        } else if kind == "multiclass" {
+            // Without regularization, some of these datasets have no best model.
+            let groups: Vec<u32> = y.iter().map(|&group| group as u32).collect();
+            let model = trainer.regularization(0.01).fit_multiclass(&x, &groups)?;
+            let each = model.theta0s.iter().zip(model.thetas);
+            each.map(|(theta0, thetas)| [vec![*theta0], thetas].concat())
+                .collect()
         } else if kind == "linear" {
             let model = trainer.fit_multi(&x, &y)?;
-            [vec![model.theta0], model.thetas]
+            vec![vec![model.theta0], model.thetas]
         } else {
             let model = trainer.fit_logistic(&x, &y)?;
-            [vec![model.theta0], model.thetas]
+            vec![vec![model.theta0], model.thetas]
         };
         fastest = fastest.min(start.elapsed().as_secs_f64() * 1000.0);
         thetas = found.concat();
