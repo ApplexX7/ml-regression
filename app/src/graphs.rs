@@ -432,7 +432,22 @@ fn plot<'a>(ui: &Ui, id: String) -> Plot<'a> {
     Plot::new(id)
         .x_grid_spacer(grid)
         .y_grid_spacer(grid)
+        .x_axis_formatter(|mark, _| axis_label(mark))
+        .y_axis_formatter(|mark, _| axis_label(mark))
         .grid_color(ui.visuals().widgets.noninteractive.bg_stroke.color)
+}
+
+/// The value of a grid line, with as many decimals as the step between the lines needs:
+/// 0.5 and 1.5, not 0 and 2.
+fn axis_label(mark: GridMark) -> String {
+    let decimals = (-mark.step_size.log10().floor()).max(0.0) as usize;
+    // Without this, 0 can be written -0.0.
+    let value = if mark.value.abs() < mark.step_size / 2.0 {
+        0.0
+    } else {
+        mark.value
+    };
+    format!("{value:.decimals$}")
 }
 
 /// The view that shows all the points, with some space around them.
@@ -582,6 +597,16 @@ mod tests {
         );
         assert_eq!(values(-1.0, 1.0), [-1.0, -0.5, 0.0, 0.5, 1.0]);
         assert_eq!(values(0.0, 8.0).len(), 9);
+    }
+
+    #[test]
+    fn axis_labels_have_the_decimals_of_the_step() {
+        let label = |value, step_size| axis_label(GridMark { value, step_size });
+        assert_eq!(label(1.5, 0.5), "1.5");
+        assert_eq!(label(2.0, 0.5), "2.0");
+        assert_eq!(label(40_000.0, 20_000.0), "40000");
+        assert_eq!(label(0.25, 0.05), "0.25");
+        assert_eq!(label(-1e-17, 0.2), "0.0");
     }
 
     #[test]
