@@ -254,6 +254,14 @@ The app and the library have their own versions.
 
 Code written for earlier versions works without changes.
 
+**App 0.2.1**:
+
+- [Polynomial regression](app/README.md#1-choose-a-model), with a slider for the degree
+- [Test 5 times](app/README.md#test-5-times), and Find the best degree of a curve
+- [Multi-class logistic regression](app/README.md#the-graphs), with the probability of
+  each group, the area of each group, and the right and wrong answers
+- An input that never changes gets no effect, and the app says so
+
 **App 0.2.0**:
 
 - Logistic regression, also for columns with words such as yes and no
@@ -269,10 +277,12 @@ All versions are described in the
 
 ![The app, with the data, the regression line and a prediction](app/screenshot.png)
 
+- Five models: linear, multiple linear and polynomial regression, logistic regression
+  for yes or no, and multi-class logistic regression for several groups
 - Open a CSV or text file, or paste cells from a spreadsheet
 - Watch how the model learns, on a graph that draws itself
 - Type what you know, and get the estimate or the answer at once
-- Check if the model is also good on data that it has never seen
+- Check if the model is also good on data that it has never seen, once or 5 times
 - See which inputs count the most
 - Save the model, the graph or a picture of the window
 
@@ -281,22 +291,26 @@ It works without the internet, and your data stays on your computer. The
 
 ## What you can use it for
 
-Any data where you want to predict a number, or yes or no, from other numbers:
+Any data where you want to predict a number, yes or no, or a group, from other
+numbers:
 
 - **Marketing**: sales from ad budgets
 - **Real estate**: the price of a home from its size and number of rooms
 - **Education**: an exam score from the hours studied
 - **Energy**: the electricity used from the outside temperature
+- **Cars**: the fuel use from the speed, which goes down and then up again
 - **Shops**: whether a customer will buy, from the visits and the time spent
 - **Medicine**: whether a tumor is benign, from its measurements
+- **Nature**: the kind of a flower, from the size of its petals
 
 It has some limits:
 
-- It answers yes or no, but cannot choose between three or more answers, such as
-  cat, dog or bird.
 - Inputs must be numbers. Text has to be converted first, for example to 0 or 1.
-- It learns effects that always go in the same direction. If the real effect goes up
-  and then down, the model is not good. A low R² score can be a sign of that.
+- A curve can only use one input. With several inputs, the models learn effects that
+  always go in the same direction. If the real effect goes up and then down, the model
+  is not good. A low R² score can be a sign of that.
+- Groups are separated by straight borders. Groups that are mixed together, or that
+  surround each other, need models that are not here yet, such as a decision tree.
 
 ## The library
 
