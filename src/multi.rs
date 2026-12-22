@@ -105,6 +105,10 @@ impl Trainer {
     ///
     /// Each input is standardized during training, like in [`Trainer::fit`].
     ///
+    /// An input with the same value in every row cannot have an effect, so its theta is 0.
+    /// This happens for example in a part of a [cross-validation](crate::Folds), with an
+    /// input that is rarely different.
+    ///
     /// If two inputs are almost proportional to each other, such as a distance
     /// in km and in miles, their separate effects are hard to tell apart:
     /// training needs many more iterations, and the thetas of these inputs
@@ -192,15 +196,24 @@ pub(crate) fn weighted_sum(theta0: f64, thetas: &[f64], x: &[f64]) -> Result<f64
 }
 
 /// Standardizes each input.
+///
+/// An input with the same value in every row becomes 0 everywhere. Its gradient is then
+/// always 0, so its theta stays 0: it has no effect, and the other thetas are the same as
+/// without it. Its mean is still remembered, so new data is scaled in the same way.
 pub(crate) fn standardize_columns<R: AsRef<[f64]>>(
     x: &[R],
     inputs: usize,
 ) -> Result<Vec<Standardized>, Error> {
-    to_columns(x, inputs)
-        .into_iter()
-        .enumerate()
-        .map(|(index, column)| standardize(column).ok_or(Error::ConstantInput { index }))
-        .collect()
+    let columns = to_columns(x, inputs).into_iter().map(|column| {
+        let mean = column[0];
+        let rows = column.len();
+        standardize(column).unwrap_or(Standardized {
+            values: vec![0.0; rows],
+            mean,
+            std: 1.0,
+        })
+    });
+    Ok(columns.collect())
 }
 
 /// The values of each input.
@@ -439,10 +452,28 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_constant_input() {
-        let rows = [[1.0, 5.0], [2.0, 5.0]];
-        let result = Trainer::new().fit_multi(&rows, &[1.0, 2.0]);
-        assert_eq!(result, Err(Error::ConstantInput { index: 1 }));
+    fn an_input_that_never_changes_has_no_effect() {
+        let y = [5000.0, 2000.0, 4500.0, 7000.0, 1000.0];
+        let with = ROWS.map(|[km, age]| [km, 42.0, age]);
+        let model = Trainer::new().fit_multi(&with, &y).unwrap();
+        let without = Trainer::new().fit_multi(&ROWS, &y).unwrap();
+        assert_eq!(model.thetas[1], 0.0);
+        assert_eq!(model.theta0, without.theta0);
+        assert_eq!([model.thetas[0], model.thetas[2]], without.thetas[..]);
+        let (_, losses) = Trainer::new().fit_multi_with_losses(&with, &y).unwrap();
+        let (_, expected) = Trainer::new().fit_multi_with_losses(&ROWS, &y).unwrap();
+        assert_eq!(losses, expected);
+
+        // New data with another value of this input gets the same estimate.
+        let row = [70_000.0, 4.0];
+        assert_eq!(
+            model.estimate(&[row[0], 1e9, row[1]]).unwrap(),
+            without.estimate(&row).unwrap()
+        );
+        // Even if no input changes: the estimate is the mean of y.
+        let model = Trainer::new().fit_multi(&[[1.0, 5.0]; 5], &y).unwrap();
+        assert_eq!(model.thetas, [0.0, 0.0]);
+        assert!((model.theta0 - 3900.0).abs() < 1e-9);
     }
 
     #[test]

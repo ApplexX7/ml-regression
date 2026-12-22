@@ -202,6 +202,8 @@ impl Trainer {
     /// Training stops before the last iteration when the model does not get
     /// better anymore.
     ///
+    /// An input with the same value in every row cannot have an effect, so its theta is 0.
+    ///
     /// If an input separates the answers perfectly, such as yes for everybody
     /// above 5 visits and no for the others, there is no best model: the
     /// probabilities get closer to 0 and 1 with every iteration. The answers are
@@ -862,10 +864,17 @@ mod tests {
             fit(&[vec![1.0], vec![f64::NAN]], &[0.0, 1.0]),
             Error::NonFiniteInput
         );
-        assert_eq!(
-            fit(&[vec![1.0, 4.0], vec![2.0, 4.0]], &[0.0, 1.0]),
-            Error::ConstantInput { index: 1 }
-        );
+    }
+
+    #[test]
+    fn an_input_that_never_changes_has_no_effect() {
+        let with: Vec<[f64; 2]> = HOURS.iter().map(|&h| [h, 7.0]).collect();
+        let model = Trainer::new().fit_logistic(&with, &PASSED).unwrap();
+        let without = Trainer::new()
+            .fit_logistic(&HOURS.map(|h| [h]), &PASSED)
+            .unwrap();
+        assert_eq!(model.thetas, [without.thetas[0], 0.0]);
+        assert_eq!(model.theta0, without.theta0);
     }
 
     #[test]
