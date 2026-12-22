@@ -1,12 +1,14 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
-use crate::fitted::{Fitted, Job, Moment, Outcome, first_columns};
+use crate::fitted::{
+    Check, Fitted, Job, Moment, Outcome, PARTS, SEARCHED_DEGREES, best_degree, first_columns,
+};
 use crate::folder::Folder;
 use crate::kind::{ModelKind, Task};
 use crate::settings::Settings;
 use crate::table::Table;
-use ml_regression::{ConfusionMatrix, Error, Loss, Losses, Plot, Split, Trainer};
+use ml_regression::{ConfusionMatrix, Error, Loss, Losses, Plot, Scores, Split, Trainer};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -128,6 +130,21 @@ pub struct Message {
     pub is_error: bool,
 }
 
+/// Receives the scores of a test with 5 parts.
+type Checking = Receiver<Result<Vec<(usize, Scores)>, Error>>;
+
+/// The result of a test with 5 parts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Checked {
+    /// The scores on new data of each degree, or of the model.
+    pub scores: Vec<(usize, Scores)>,
+    /// The degree that was chosen, after a search for the best one.
+    pub best: Option<usize>,
+    /// The scores are accuracies for yes and no, and losses otherwise.
+    pub task: Task,
+    pub loss: Loss,
+}
+
 pub struct State {
     pub screen: Screen,
     /// The screen to go back to after the settings.
@@ -194,6 +211,11 @@ pub struct State {
     pub loss: Loss,
     /// Receives the result of the training that runs in the background.
     training: Option<Receiver<Result<Outcome, Error>>>,
+    /// The result of the last test with 5 parts.
+    pub checked: Option<Checked>,
+    /// Receives the result of the test with 5 parts that runs in the background, and
+    /// whether it searches for the best degree.
+    checking: Option<(Checking, bool)>,
     /// The texts of the prediction fields, one for each input.
     pub inputs: Vec<String>,
     pub message: Message,
@@ -252,6 +274,8 @@ impl State {
             tab: Tab::Model,
             loss: Loss::default(),
             training: None,
+            checked: None,
+            checking: None,
             inputs: Vec::new(),
             message: Message {
                 text: "Choose a model to start".to_string(),
@@ -492,6 +516,7 @@ impl State {
             self.task = task;
             self.data_version += 1;
             self.tab = Tab::Model;
+            self.forget_checks();
             self.forget_model();
         }
         self.show_work();
@@ -513,23 +538,40 @@ impl State {
 
     /// Starts the training in the background, so the window does not freeze.
     /// [`State::update`] receives the result.
-    pub fn train(&mut self) {
-        // The library gives such an input no effect: the app says so instead.
-        if let Some(index) = (0..self.x_columns.len())
-            .find(|&i| self.x.len() > 1 && self.x.iter().all(|row| row[i] == self.x[0][i]))
-        {
+    fn forget_checks(&mut self) {
+        self.checked = None;
+        self.checking = None;
+    }
+
+    /// An error if an input has the same value in every row. The library gives such an
+    /// input no effect: the app says so instead.
+    fn check_inputs(&mut self) -> bool {
+        let constant = (0..self.x_columns.len())
+            .find(|&i| self.x.len() > 1 && self.x.iter().all(|row| row[i] == self.x[0][i]));
+        if let Some(index) = constant {
             let text = format!("{} has the same value in every row", self.x_columns[index]);
             self.error(text);
-            return;
         }
-        let mut trainer = Trainer::new()
+        constant.is_none()
+    }
+
+    /// A trainer with the chosen settings.
+    fn trainer(&self) -> Trainer {
+        let trainer = Trainer::new()
             .iterations(self.iterations)
             .regularization(self.regularization);
-        if !(self.task.chooses_rate() && self.automatic_rate) {
-            trainer = trainer.learning_rate(self.learning_rate);
+        match self.task.chooses_rate() && self.automatic_rate {
+            true => trainer,
+            false => trainer.learning_rate(self.learning_rate),
+        }
+    }
+
+    pub fn train(&mut self) {
+        if !self.check_inputs() {
+            return;
         }
         let job = Job {
-            trainer,
+            trainer: self.trainer(),
             task: self.task,
             degree: self.degree,
             x: self.x.clone(),
@@ -546,12 +588,82 @@ impl State {
         self.info("Training...".to_string());
     }
 
+    /// Whether a training or a test runs in the background.
     pub fn is_training(&self) -> bool {
-        self.training.is_some()
+        self.training.is_some() || self.checking.is_some()
+    }
+
+    /// Whether there are enough rows for a test with 5 parts.
+    pub fn can_check(&self) -> bool {
+        self.x.len() >= 2 * PARTS
+    }
+
+    /// Tests the model 5 times, each time on other rows, in the background. With `search`,
+    /// it tries the degrees of a curve from 1 to 10, then trains the best one with all
+    /// the rows.
+    pub fn check(&mut self, search: bool) {
+        if !self.check_inputs() {
+            return;
+        }
+        let degrees = match search {
+            true => (1..=SEARCHED_DEGREES).collect(),
+            false => vec![self.degree],
+        };
+        let check = Check {
+            trainer: self.trainer(),
+            task: self.task,
+            degrees,
+            loss: self.loss,
+            x: self.x.clone(),
+            y: self.y.clone(),
+        };
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = sender.send(check.run());
+        });
+        self.checking = Some((receiver, search));
+        self.info(match search {
+            true => format!("Trying the degrees from 1 to {SEARCHED_DEGREES}..."),
+            false => format!("Testing {PARTS} times..."),
+        });
+    }
+
+    /// Takes the result of the test with 5 parts, if it is finished.
+    fn update_check(&mut self) {
+        let Some((receiver, search)) = &self.checking else {
+            return;
+        };
+        let search = *search;
+        let result = match receiver.try_recv() {
+            Ok(result) => result.map_err(|e| e.to_string()),
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("the test stopped".to_string()),
+        };
+        self.checking = None;
+        let scores = match result {
+            Ok(scores) => scores,
+            Err(e) => return self.error(format!("Cannot test: {e}")),
+        };
+        let best = if search { best_degree(&scores) } else { None };
+        self.checked = Some(Checked {
+            scores,
+            best,
+            task: self.task,
+            loss: self.loss,
+        });
+        match best {
+            Some(degree) => {
+                self.degree = degree;
+                self.train();
+            }
+            None if search => self.error("No degree gives a score".to_string()),
+            None => self.info(format!("Tested {PARTS} times, each time on other rows")),
+        }
     }
 
     /// Takes the result of the training, if it is finished.
     pub fn update(&mut self) {
+        self.update_check();
         let Some(receiver) = &self.training else {
             return;
         };
@@ -585,6 +697,7 @@ impl State {
     /// Goes back to an untrained model.
     pub fn reset(&mut self) {
         self.forget_model();
+        self.forget_checks();
         self.tab = Tab::Model;
         self.info("The model is not trained".to_string());
     }
@@ -1069,6 +1182,11 @@ mod tests {
 
     fn train(state: &mut State) {
         state.train();
+        wait(state);
+    }
+
+    /// Waits until the training or the test in the background is finished.
+    fn wait(state: &mut State) {
         while state.is_training() {
             state.update();
             thread::yield_now();
@@ -1679,5 +1797,75 @@ mod tests {
         state.degree = 5;
         train(&mut state);
         assert!(state.message.is_error && state.message.text.contains("from 1 to 2"));
+    }
+
+    /// Twelve speeds and the fuel use of a car.
+    const FUEL: &str = "speed,fuel\n30,7.1\n40,6.3\n50,5.6\n60,5.3\n70,5.2\n80,5.4\n\
+                        90,5.9\n100,6.4\n110,7.3\n120,8.2\n130,9.4\n140,10.6\n";
+
+    #[test]
+    fn tests_5_times() {
+        let mut state = with_data(FUEL);
+        assert!(state.can_check());
+        state.check(false);
+        wait(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        let checked = state.checked.clone().unwrap();
+        assert_eq!((checked.scores.len(), checked.best), (1, None));
+        assert_eq!(checked.scores[0].1.values.len(), PARTS);
+        assert_eq!(checked.loss, Loss::Rmse);
+        assert!(state.model.is_none());
+        let line = checked.scores[0].1.mean();
+
+        // A curve is much better for this data.
+        state.kind = ModelKind::Polynomial;
+        state.use_columns();
+        state.check(false);
+        wait(&mut state);
+        let curve = state.checked.clone().unwrap().scores[0].1.mean();
+        assert!(curve < line / 2.0, "{curve} {line}");
+
+        state.reset();
+        assert!(state.checked.is_none());
+        assert!(!with_data(LINE).can_check());
+    }
+
+    #[test]
+    fn finds_the_best_degree_and_trains_it() {
+        let mut state = with_data(FUEL);
+        state.kind = ModelKind::Polynomial;
+        state.use_columns();
+        state.degree = 7;
+        state.check(true);
+        wait(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        let checked = state.checked.clone().unwrap();
+        assert!(checked.scores.len() > 2);
+        assert_eq!(Some(state.degree), checked.best);
+        assert!((2..=4).contains(&state.degree), "{checked:?}");
+        // Then the best degree learns from all the rows.
+        assert_eq!(state.model.as_ref().unwrap().thetas().len(), state.degree);
+        assert!(state.message.text.contains("Trained on 12 rows"));
+
+        // Other data needs another test.
+        state.load("x,y\n1,2\n2,3\n3,5\n4,4\n", "other");
+        state.use_columns();
+        assert!(state.checked.is_none());
+    }
+
+    #[test]
+    fn tests_yes_or_no_with_both_answers_in_each_part() {
+        let mut state = with_data(
+            "visits,bought\n1,no\n2,no\n3,no\n4,no\n5,no\n6,yes\n\
+                                   7,no\n8,yes\n9,yes\n10,yes\n11,yes\n12,yes\n",
+        );
+        state.kind = ModelKind::Logistic;
+        state.use_columns();
+        state.check(false);
+        wait(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        let checked = state.checked.unwrap();
+        assert_eq!(checked.task, Task::YesNo);
+        assert!(checked.scores[0].1.mean() > 0.6);
     }
 }
