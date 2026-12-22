@@ -76,6 +76,7 @@ impl Settings {
         let kind = match self.kind {
             ModelKind::Linear => "linear",
             ModelKind::MultipleLinear => "multiple-linear",
+            ModelKind::Polynomial => "polynomial",
             ModelKind::Logistic => "logistic",
         };
         let mut lines = vec![format!("theme {theme}"), format!("model {kind}")];
@@ -104,6 +105,7 @@ impl Settings {
                 ("theme", "light") => settings.theme = ThemePreference::Light,
                 ("theme", "dark") => settings.theme = ThemePreference::Dark,
                 ("model", "multiple-linear") => settings.kind = ModelKind::MultipleLinear,
+                ("model", "polynomial") => settings.kind = ModelKind::Polynomial,
                 ("model", "logistic") => settings.kind = ModelKind::Logistic,
                 ("animations", "false") => settings.animations = false,
                 ("name", name) => settings.name = name.to_string(),

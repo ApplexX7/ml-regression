@@ -1,13 +1,14 @@
 //! What is on the screen. The actions behind the buttons are in `state.rs`.
 
 use crate::graphs::{Graphs, cut, number};
+use crate::kind::Task;
 use crate::settings::Settings;
 use crate::splash::Splash;
-use crate::state::{self, Screen, State, Summary, THETA_FILE, Verdict};
+use crate::state::{self, HIGHEST_DEGREE, Screen, State, Summary, THETA_FILE, Verdict};
 use crate::{columns, dialogs, home, preferences, screenshot, settings, start, theme};
 use eframe::egui::{
     self, Align, Align2, Button, CentralPanel, ColorImage, ComboBox, Context, DragValue, Grid,
-    Label, Layout, Panel, RichText, ScrollArea, TextEdit, Ui, Window,
+    Label, Layout, Panel, RichText, ScrollArea, Slider, TextEdit, Ui, Window,
 };
 use ml_regression::Loss;
 use std::path::PathBuf;
@@ -15,12 +16,13 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-const HELP: [(&str, &str); 12] = [
+const HELP: [(&str, &str); 13] = [
     (
         "What is this?",
         "This app learns from your data, then makes predictions. Linear regression predicts a \
          number, such as a price, from one value. Multiple linear regression uses several values. \
-         Logistic regression answers yes or no, with a probability.",
+         Polynomial regression draws a curve through one value. Logistic regression answers yes \
+         or no, with a probability.",
     ),
     (
         "1. Choose a model and your data",
@@ -54,6 +56,12 @@ const HELP: [(&str, &str); 12] = [
         "Regularization",
         "It keeps the model simple, which helps if you have few rows and many inputs. 0 turns it \
          off. Try 0.01, 0.1 and 1 with Test on new data, and keep the best one.",
+    ),
+    (
+        "Degree of the curve",
+        "Polynomial regression draws a curve. A degree of 1 is a straight line, 2 bends once, 3 \
+         bends twice. A high degree follows your rows closely, and often their noise too. Try \
+         several degrees with Test on new data, and keep the best one.",
     ),
     (
         "Which loss?",
@@ -201,10 +209,10 @@ impl App {
         Grid::new("training").num_columns(2).show(ui, |ui| {
             ui.label("Learning rate");
             ui.horizontal(|ui| {
-                if state.yes_no() {
+                if state.task.chooses_rate() {
                     ui.checkbox(&mut state.automatic_rate, "Automatic");
                 }
-                if !(state.yes_no() && state.automatic_rate) {
+                if !(state.task.chooses_rate() && state.automatic_rate) {
                     ui.add(
                         DragValue::new(&mut state.learning_rate)
                             .speed(0.01)
@@ -214,6 +222,14 @@ impl App {
                 }
             });
             ui.end_row();
+            if state.task == Task::Curve {
+                ui.label("Degree");
+                ui.add(Slider::new(&mut state.degree, 1..=HIGHEST_DEGREE))
+                    .on_hover_text(
+                        "How much the curve can bend: 1 is a straight line, 2 bends once.",
+                    );
+                ui.end_row();
+            }
             ui.label("Iterations");
             ui.add(
                 DragValue::new(&mut state.iterations)
@@ -301,14 +317,15 @@ impl App {
         ui.add_space(4.0);
         let state = &self.state;
         Grid::new("thetas").num_columns(2).show(ui, |ui| {
-            // Before training, all thetas are 0.
-            let theta0 = state.model.as_ref().map_or(0.0, |model| model.theta0());
-            ui.label("theta0");
-            ui.monospace(number(theta0));
-            ui.end_row();
-            for (i, column) in state.x_columns.iter().enumerate() {
-                let theta = state.model.as_ref().map_or(0.0, |model| model.thetas()[i]);
-                ui.label(format!("theta{} ({})", i + 1, short(column)));
+            for (i, theta) in state.theta_values().into_iter().enumerate() {
+                let name = match (i, state.task) {
+                    (0, _) => "theta0".to_string(),
+                    // The number before x, x^2, x^3...
+                    (1, Task::Curve) => format!("theta1 ({})", short(&state.x_columns[0])),
+                    (i, Task::Curve) => format!("theta{i} ({}^{i})", short(&state.x_columns[0])),
+                    (i, _) => format!("theta{i} ({})", short(&state.x_columns[i - 1])),
+                };
+                ui.label(name);
                 ui.monospace(number(theta));
                 ui.end_row();
             }
