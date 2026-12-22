@@ -3,6 +3,7 @@
 
 use crate::animation::{Animation, ease, progress};
 use crate::dialogs;
+use crate::kind::Task;
 use crate::state::{PLOT_FILE, State, Tab};
 use crate::theme;
 use eframe::egui::{
@@ -176,9 +177,10 @@ impl Graphs {
                 );
             }
             if let Some(curve) = curve {
-                let name = match state.yes_no() {
-                    true => "Probability",
-                    false => "Regression line",
+                let name = match state.task {
+                    Task::Number => "Regression line",
+                    Task::Curve => "Regression curve",
+                    Task::YesNo => "Probability",
                 };
                 plot.line(Line::new(name, curve).width(3.0).color(colors.line));
             }

@@ -2,7 +2,8 @@
 
 use crate::kind::Task;
 use ml_regression::{
-    ConfusionMatrix, Error, LogisticModel, Loss, Losses, MultiModel, Split, Trainer,
+    ConfusionMatrix, Error, LogisticModel, Loss, Losses, MultiModel, PolynomialModel, Split,
+    Trainer,
 };
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -22,8 +23,16 @@ const TIME_FOR_MOMENTS: Duration = Duration::from_millis(400);
 pub enum Fitted {
     /// Estimates a number from one or several inputs.
     Linear(MultiModel),
+    /// Estimates a number with a curve, from one input.
+    Polynomial(PolynomialModel),
     /// Answers yes or no, with a probability.
     Logistic(LogisticModel),
+}
+
+impl From<PolynomialModel> for Fitted {
+    fn from(model: PolynomialModel) -> Self {
+        Self::Polynomial(model)
+    }
 }
 
 impl From<MultiModel> for Fitted {
@@ -39,11 +48,17 @@ impl From<LogisticModel> for Fitted {
 }
 
 impl Fitted {
-    /// The model before training.
-    pub fn untrained(task: Task, inputs: usize) -> Self {
-        let (theta0, thetas) = (0.0, vec![0.0; inputs]);
+    /// The model before training, with this number of thetas.
+    pub fn untrained(task: Task, thetas: usize) -> Self {
+        let (theta0, thetas) = (0.0, vec![0.0; thetas]);
         match task {
             Task::Number => Self::Linear(MultiModel { theta0, thetas }),
+            Task::Curve => Self::Polynomial(PolynomialModel {
+                center: 0.0,
+                scale: 1.0,
+                theta0,
+                thetas,
+            }),
             Task::YesNo => Self::Logistic(LogisticModel { theta0, thetas }),
         }
     }
@@ -52,6 +67,7 @@ impl Fitted {
     pub fn task(&self) -> Task {
         match self {
             Self::Linear(_) => Task::Number,
+            Self::Polynomial(_) => Task::Curve,
             Self::Logistic(_) => Task::YesNo,
         }
     }
@@ -59,15 +75,25 @@ impl Fitted {
     pub fn theta0(&self) -> f64 {
         match self {
             Self::Linear(model) => model.theta0,
+            Self::Polynomial(model) => model.theta0,
             Self::Logistic(model) => model.theta0,
         }
     }
 
-    /// One theta for each input.
+    /// One theta for each input, or for each power of the curve.
     pub fn thetas(&self) -> &[f64] {
         match self {
             Self::Linear(model) => &model.thetas,
+            Self::Polynomial(model) => &model.thetas,
             Self::Logistic(model) => &model.thetas,
+        }
+    }
+
+    /// How many inputs the model needs.
+    pub fn inputs(&self) -> usize {
+        match self {
+            Self::Polynomial(_) => 1,
+            _ => self.thetas().len(),
         }
     }
 
@@ -75,6 +101,7 @@ impl Fitted {
     fn thetas_mut(&mut self) -> (&mut f64, &mut Vec<f64>) {
         match self {
             Self::Linear(model) => (&mut model.theta0, &mut model.thetas),
+            Self::Polynomial(model) => (&mut model.theta0, &mut model.thetas),
             Self::Logistic(model) => (&mut model.theta0, &mut model.thetas),
         }
     }
@@ -83,7 +110,15 @@ impl Fitted {
     pub fn as_linear(&self) -> Option<&MultiModel> {
         match self {
             Self::Linear(model) => Some(model),
-            Self::Logistic(_) => None,
+            _ => None,
+        }
+    }
+
+    /// The model, if it is a curve.
+    pub fn as_polynomial(&self) -> Option<&PolynomialModel> {
+        match self {
+            Self::Polynomial(model) => Some(model),
+            _ => None,
         }
     }
 
@@ -91,7 +126,7 @@ impl Fitted {
     pub fn as_logistic(&self) -> Option<&LogisticModel> {
         match self {
             Self::Logistic(model) => Some(model),
-            Self::Linear(_) => None,
+            _ => None,
         }
     }
 
@@ -100,6 +135,7 @@ impl Fitted {
     pub fn values<'a>(&self, rows: impl Iterator<Item = &'a Vec<f64>>) -> Option<Vec<f64>> {
         let values: Result<Vec<f64>, _> = match self {
             Self::Linear(model) => rows.map(|row| model.estimate(row)).collect(),
+            Self::Polynomial(model) => Ok(rows.map(|row| model.estimate(row[0])).collect()),
             Self::Logistic(model) => rows.map(|row| model.probability(row)).collect(),
         };
         let values = values.ok()?;
@@ -113,6 +149,7 @@ impl Fitted {
     pub fn score(&self, x: &[Vec<f64>], y: &[f64]) -> Option<f64> {
         match self {
             Self::Linear(model) => model.r_squared(x, y).ok(),
+            Self::Polynomial(model) => model.r_squared(&first_column(x), y).ok(),
             Self::Logistic(model) => model.accuracy(x, y).ok(),
         }
     }
@@ -121,6 +158,7 @@ impl Fitted {
     pub fn loss(&self, loss: Loss, x: &[Vec<f64>], y: &[f64]) -> Option<f64> {
         match self {
             Self::Linear(model) => model.loss(loss, x, y).ok(),
+            Self::Polynomial(model) => model.loss(loss, &first_column(x), y).ok(),
             Self::Logistic(model) => model.log_loss(x, y).ok(),
         }
     }
@@ -130,10 +168,11 @@ impl Fitted {
         self.as_logistic()?.confusion_matrix(x, y).ok()
     }
 
-    /// How much each input counts.
+    /// How much each input counts. A curve has only one input.
     pub fn effects(&self, x: &[Vec<f64>]) -> Option<Vec<f64>> {
         match self {
             Self::Linear(model) => model.input_effects(x).ok(),
+            Self::Polynomial(_) => None,
             Self::Logistic(model) => model.input_effects(x).ok(),
         }
     }
@@ -154,6 +193,7 @@ impl Fitted {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let result = match self {
             Self::Linear(model) => model.save(path),
+            Self::Polynomial(model) => model.save(path),
             Self::Logistic(model) => model.save(path),
         };
         result.map_err(|e| e.to_string())
@@ -162,6 +202,7 @@ impl Fitted {
     pub fn load(path: &Path, task: Task) -> Result<Self, String> {
         let result = match task {
             Task::Number => MultiModel::load(path).map(Self::from),
+            Task::Curve => PolynomialModel::load(path).map(Self::from),
             Task::YesNo => LogisticModel::load(path).map(Self::from),
         };
         result.map_err(|e| e.to_string())
@@ -179,6 +220,8 @@ pub struct Moment {
 pub struct Job {
     pub trainer: Trainer,
     pub task: Task,
+    /// The degree of a curve.
+    pub degree: usize,
     pub x: Vec<Vec<f64>>,
     pub y: Vec<f64>,
     /// Whether some rows are kept to test the model.
@@ -207,6 +250,14 @@ impl Job {
                     let (model, losses) = self.trainer.fit_multi_with_losses(x, y)?;
                     (Fitted::from(model), losses)
                 }
+                Task::Curve => {
+                    let (model, losses) = self.trainer.fit_polynomial_with_losses(
+                        &first_column(x),
+                        y,
+                        self.degree,
+                    )?;
+                    (Fitted::from(model), losses)
+                }
                 Task::YesNo => {
                     let (model, losses) = self.trainer.fit_logistic_with_losses(x, y)?;
                     (Fitted::from(model), losses)
@@ -229,6 +280,12 @@ impl Job {
         let (model, losses) = match self.task {
             Task::Number => {
                 let (model, losses) = self.trainer.fit_multi_and_test(&split)?;
+                (Fitted::from(model), losses)
+            }
+            Task::Curve => {
+                let (model, losses) = self
+                    .trainer
+                    .fit_polynomial_and_test(&first_columns(&split), self.degree)?;
                 (Fitted::from(model), losses)
             }
             Task::YesNo => {
@@ -279,6 +336,9 @@ impl Job {
             let trainer = self.trainer.iterations(step);
             let model = match self.task {
                 Task::Number => trainer.fit_multi(x, y).map(Fitted::from),
+                Task::Curve => trainer
+                    .fit_polynomial(&first_column(x), y, self.degree)
+                    .map(Fitted::from),
                 Task::YesNo => trainer.fit_logistic(x, y).map(Fitted::from),
             };
             if let Ok(model) = model {
@@ -290,6 +350,21 @@ impl Job {
             model: model.clone(),
         });
         moments
+    }
+}
+
+/// The first input of each row.
+pub fn first_column(x: &[Vec<f64>]) -> Vec<f64> {
+    x.iter().map(|row| row[0]).collect()
+}
+
+/// The same parts, with only the first input of each row.
+pub fn first_columns(split: &Split<Vec<f64>>) -> Split<f64> {
+    Split {
+        train_x: first_column(&split.train_x),
+        train_y: split.train_y.clone(),
+        test_x: first_column(&split.test_x),
+        test_y: split.test_y.clone(),
     }
 }
 
@@ -314,10 +389,12 @@ mod tests {
         let y = x.iter().map(|row| match task {
             Task::YesNo => f64::from(row[0] + 3.0 * row[1] > 35.0),
             Task::Number => 5.0 + 2.0 * row[0] - row[1] + row[0].sin(),
+            Task::Curve => 5.0 - row[0] + 0.1 * row[0] * row[0],
         });
         Job {
             trainer: Trainer::new(),
             task,
+            degree: 2,
             y: y.collect(),
             x,
             test,
@@ -327,11 +404,12 @@ mod tests {
 
     #[test]
     fn the_moments_go_from_untrained_to_the_model() {
-        for task in [Task::Number, Task::YesNo] {
+        for task in [Task::Number, Task::Curve, Task::YesNo] {
             for test in [false, true] {
                 let result = job(task, test).run().unwrap();
                 let moments = &result.moments;
-                assert_eq!(moments[0].model, Fitted::untrained(task, 2));
+                assert_eq!(moments[0].model.thetas(), [0.0, 0.0]);
+                assert_eq!(moments[0].model.task(), task);
                 assert_eq!(result.model.task(), task);
                 assert_eq!(moments.last().unwrap().model, result.model);
                 assert!(moments.len() > 10 && moments.is_sorted_by(|a, b| a.step < b.step));
@@ -378,5 +456,19 @@ mod tests {
         // The animation of a loaded model starts from an untrained model of its kind.
         let yes_no = Fitted::untrained(Task::YesNo, 2).towards(&end, 0.5);
         assert_eq!(yes_no.task(), Task::Number);
+    }
+
+    #[test]
+    fn a_curve_learns_its_powers() {
+        let job = job(Task::Curve, false);
+        let model = job.run().unwrap().model;
+        let coefficients = model.as_polynomial().unwrap().coefficients();
+        for (found, real) in coefficients.iter().zip([5.0, -1.0, 0.1]) {
+            assert!((found - real).abs() < 1e-6, "{coefficients:?}");
+        }
+        assert_eq!((model.inputs(), model.thetas().len()), (1, 2));
+        let x = [vec![10.0, 3.0]];
+        assert!((model.values(x.iter()).unwrap()[0] - 5.0).abs() < 1e-6);
+        assert_eq!(model.effects(&x), None);
     }
 }

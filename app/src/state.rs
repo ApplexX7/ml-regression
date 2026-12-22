@@ -1,7 +1,7 @@
 //! What the app knows and what it can do. Nothing here is about the screen, so
 //! everything can be tested without opening a window.
 
-use crate::fitted::{Fitted, Job, Moment, Outcome};
+use crate::fitted::{Fitted, Job, Moment, Outcome, first_columns};
 use crate::folder::Folder;
 use crate::kind::{ModelKind, Task};
 use crate::settings::Settings;
@@ -30,6 +30,8 @@ const ROWS_FOR_A_GOOD_TEST: usize = 10;
 const MOST_POINTS: usize = 3000;
 /// How many straight pieces make the curve of logistic regression.
 const CURVE_PIECES: u32 = 200;
+/// The highest degree of a curve that the library can train.
+pub const HIGHEST_DEGREE: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -171,6 +173,8 @@ pub struct State {
     pub automatic_rate: bool,
     pub iterations: usize,
     pub regularization: f64,
+    /// The degree of a curve: 1 is a line, 2 bends once.
+    pub degree: usize,
     /// Whether some rows are kept to test the model on new data.
     pub test: bool,
     /// `None` as long as the model is not trained.
@@ -237,6 +241,7 @@ impl State {
             automatic_rate: true,
             iterations: 10_000,
             regularization: 0.0,
+            degree: 2,
             test: false,
             model: None,
             model_version: 0,
@@ -430,7 +435,7 @@ impl State {
             _ if columns < 2 => {
                 Some("Your data has only 1 column of numbers. Choose Logistic regression.")
             }
-            ModelKind::Linear if self.x_index == self.y_index => {
+            ModelKind::Linear | ModelKind::Polynomial if self.x_index == self.y_index => {
                 Some("X and Y must be different columns")
             }
             ModelKind::MultipleLinear if columns < 3 => {
@@ -520,12 +525,13 @@ impl State {
         let mut trainer = Trainer::new()
             .iterations(self.iterations)
             .regularization(self.regularization);
-        if !(self.yes_no() && self.automatic_rate) {
+        if !(self.task.chooses_rate() && self.automatic_rate) {
             trainer = trainer.learning_rate(self.learning_rate);
         }
         let job = Job {
             trainer,
             task: self.task,
+            degree: self.degree,
             x: self.x.clone(),
             y: self.y.clone(),
             test: self.test && self.can_test(),
@@ -714,18 +720,32 @@ impl State {
 
     /// The line or the curve of a model, if it has one input.
     pub fn curve(&self, model: &Fitted) -> Option<Vec<[f64; 2]>> {
-        if model.thetas().len() != 1 {
+        if self.x_columns.len() != 1 {
             return None;
         }
         let (min, max) = limits(&self.first_input())?;
         let pieces = match model.task() {
             Task::Number => 1,
-            Task::YesNo => CURVE_PIECES,
+            Task::Curve | Task::YesNo => CURVE_PIECES,
         };
         let x = (0..=pieces).map(|i| min + (max - min) * f64::from(i) / f64::from(pieces));
         let rows: Vec<Vec<f64>> = x.map(|x| vec![x]).collect();
         let points = rows.iter().zip(model.values(rows.iter())?);
         Some(points.map(|(row, y)| [row[0], y]).collect())
+    }
+
+    /// theta0 and the other thetas, all 0 before training. A curve gives the number
+    /// before each power of x, which is easier to read than its own thetas.
+    pub fn theta_values(&self) -> Vec<f64> {
+        match (&self.model, self.task) {
+            (Some(Fitted::Polynomial(model)), _) => model.coefficients(),
+            (Some(model), _) => [model.theta0()]
+                .into_iter()
+                .chain(model.thetas().iter().copied())
+                .collect(),
+            (None, Task::Curve) => vec![0.0; self.degree + 1],
+            (None, _) => vec![0.0; self.x_columns.len() + 1],
+        }
     }
 
     /// Whether the data in use is for yes and no.
@@ -808,10 +828,10 @@ impl State {
 
     pub fn load_model(&mut self, path: &Path) {
         match Fitted::load(path, self.task) {
-            Ok(model) if model.thetas().len() != self.x_columns.len() => self.error(format!(
+            Ok(model) if model.inputs() != self.x_columns.len() => self.error(format!(
                 "Cannot use {}: the number of inputs is {}, but you chose {}",
                 path.display(),
-                model.thetas().len(),
+                model.inputs(),
                 self.x_columns.len()
             )),
             Ok(model) => {
@@ -874,6 +894,21 @@ impl State {
                 .x_label(x)
                 .y_label(format!("Probability of {}", self.words[1]))
                 .logistic_to_svg(&self.x, &self.y, model.and_then(Fitted::as_logistic)),
+            Tab::Model if self.task == Task::Curve => {
+                let plot = Plot::new()
+                    .title(format!("{y} by {x}"))
+                    .x_label(x)
+                    .y_label(y);
+                match (model.and_then(Fitted::as_polynomial), &self.split) {
+                    (Some(model), Some(split)) => {
+                        plot.polynomial_test_to_svg(&first_columns(split), model)
+                    }
+                    (Some(model), None) => {
+                        plot.polynomial_to_svg(&self.first_input(), &self.y, model)
+                    }
+                    (None, _) => plot.to_svg(&self.first_input(), &self.y, None),
+                }
+            }
             Tab::Model if self.has_several_inputs() => {
                 let plot = Plot::new()
                     .title(format!("Estimated and real {y}"))
@@ -1562,7 +1597,7 @@ mod tests {
 
     #[test]
     fn each_model_can_learn_from_its_example() {
-        for (kind, inputs) in ModelKind::ALL.into_iter().zip([1, 3, 2]) {
+        for (kind, inputs) in ModelKind::ALL.into_iter().zip([1, 3, 1, 2]) {
             let mut state = State::empty();
             state.kind = kind;
             state.pasted = "my own text".to_string();
@@ -1588,5 +1623,61 @@ mod tests {
         assert_eq!(state.screen, Screen::Settings);
         state.close_settings();
         assert!(state.screen == Screen::Work && state.model.is_some());
+    }
+
+    #[test]
+    fn trains_a_curve() {
+        let mut state = with_data("speed,fuel\n30,7.1\n50,5.6\n70,5.2\n90,5.9\n110,7.3\n130,9.4\n");
+        state.kind = ModelKind::Polynomial;
+        state.use_columns();
+        assert_eq!(state.task, Task::Curve);
+        assert_eq!(state.theta_values(), [0.0; 3]);
+        train(&mut state);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        let values = state.theta_values();
+        assert_eq!(values.len(), 3);
+        // The fuel use goes down, then up again.
+        assert!(values[1] < 0.0 && values[2] > 0.0, "{values:?}");
+        assert!(state.scores()[0].unwrap() > 0.95);
+        let curve = state.curve(state.model.as_ref().unwrap()).unwrap();
+        assert_eq!(curve.len() as u32, CURVE_PIECES + 1);
+        assert!(state.svg().unwrap().unwrap().contains("<svg"));
+
+        // A curve is a different model than a line, on the same data.
+        state.kind = ModelKind::Linear;
+        state.use_columns();
+        assert!(state.model.is_none() && state.task == Task::Number);
+    }
+
+    #[test]
+    fn saves_and_loads_a_curve() {
+        let file = TempFile::new("curve.csv", b"");
+        let mut state = with_data(LINE);
+        state.kind = ModelKind::Polynomial;
+        state.use_columns();
+        state.degree = 2;
+        train(&mut state);
+        let model = state.model.clone();
+        state.save_model(&file.0);
+        state.reset();
+        state.load_model(&file.0);
+        assert!(!state.message.is_error, "{}", state.message.text);
+        assert_eq!(state.model, model);
+
+        // A line cannot read a curve.
+        state.kind = ModelKind::Linear;
+        state.use_columns();
+        state.load_model(&file.0);
+        assert!(state.message.is_error && state.model.is_none());
+    }
+
+    #[test]
+    fn says_which_degrees_are_possible() {
+        let mut state = with_data("x,y\n1,2\n2,3\n3,5\n");
+        state.kind = ModelKind::Polynomial;
+        state.use_columns();
+        state.degree = 5;
+        train(&mut state);
+        assert!(state.message.is_error && state.message.text.contains("from 1 to 2"));
     }
 }
