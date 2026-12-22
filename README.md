@@ -240,6 +240,12 @@ first one. With Homebrew, use `brew upgrade --cask ml-regression`.
 
 The app and the library have their own versions.
 
+**Library 1.4.9**:
+
+- An input that has the same value in every row gets no effect (a theta of 0), instead
+  of stopping the training. Such an input often happens in a part of the data, for
+  example in [cross-validation](#test-on-new-data).
+
 **Library 1.4.8**:
 
 - [Multi-class logistic regression](#several-groups): chooses one group out of several,
@@ -663,23 +669,23 @@ The same data on the same computer, compared with
 
 | Model | Data | Rows | Inputs | ml-regression | scikit-learn |
 | --- | --- | --- | --- | --- | --- |
-| Linear | Diabetes patients | 442 | 10 | 0.89 ms | 0.84 ms |
-| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.71 ms |
-| Linear | Made-up | 10,000 | 5 | 0.39 ms | 1.58 ms |
-| Linear | Made-up | 100,000 | 10 | 9.74 ms | 21.59 ms |
-| Polynomial, degree 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.70 ms |
-| Polynomial, degree 3 | Made-up | 10,000 | 1 | 0.19 ms | 2.28 ms |
-| Polynomial, degree 3 | Made-up | 100,000 | 1 | 2.22 ms | 9.46 ms |
-| Polynomial, degree 10 | Made-up | 100,000 | 1 | 14.30 ms | 42.16 ms |
-| Logistic | Iris flowers | 100 | 4 | 0.91 ms | 6.72 ms |
-| Logistic | Tumors | 569 | 10 | 29.90 ms | 11.26 ms |
-| Logistic | Made-up | 1,000 | 3 | 0.31 ms | 3.49 ms |
-| Logistic | Made-up | 10,000 | 5 | 3.36 ms | 8.02 ms |
-| Logistic | Made-up | 100,000 | 10 | 27.74 ms | 120.55 ms |
-| Multi-class | Iris flowers | 150 | 4 | 1.47 ms | 8.91 ms |
-| Multi-class | Wines | 178 | 13 | 4.51 ms | 10.20 ms |
-| Multi-class | Handwritten digits | 1,797 | 61 | 566.72 ms | 155.36 ms |
-| Multi-class | Made-up | 100,000 | 10 | 962.41 ms | 681.63 ms |
+| Linear | Diabetes patients | 442 | 10 | 0.91 ms | 0.80 ms |
+| Linear | Made-up | 1,000 | 3 | 0.03 ms | 0.75 ms |
+| Linear | Made-up | 10,000 | 5 | 0.39 ms | 1.55 ms |
+| Linear | Made-up | 100,000 | 10 | 10.04 ms | 24.33 ms |
+| Polynomial, degree 3 | Made-up | 1,000 | 1 | 0.02 ms | 1.80 ms |
+| Polynomial, degree 3 | Made-up | 10,000 | 1 | 0.17 ms | 2.45 ms |
+| Polynomial, degree 3 | Made-up | 100,000 | 1 | 2.15 ms | 9.73 ms |
+| Polynomial, degree 10 | Made-up | 100,000 | 1 | 15.00 ms | 43.80 ms |
+| Logistic | Iris flowers | 100 | 4 | 0.97 ms | 7.16 ms |
+| Logistic | Tumors | 569 | 10 | 31.71 ms | 11.75 ms |
+| Logistic | Made-up | 1,000 | 3 | 0.34 ms | 4.06 ms |
+| Logistic | Made-up | 10,000 | 5 | 3.32 ms | 8.83 ms |
+| Logistic | Made-up | 100,000 | 10 | 29.41 ms | 125.75 ms |
+| Multi-class | Iris flowers | 150 | 4 | 1.62 ms | 9.29 ms |
+| Multi-class | Wines | 178 | 13 | 4.64 ms | 8.75 ms |
+| Multi-class | Handwritten digits | 1,797 | 64 | 607.02 ms | 164.41 ms |
+| Multi-class | Made-up | 100,000 | 10 | 1018.79 ms | 609.19 ms |
 
 Both give almost the same models. These are the times to train, on a laptop with an
 Intel Core i5-8350U, with scikit-learn 1.10.0. They are different on each computer,
