@@ -509,6 +509,14 @@ impl State {
     /// Starts the training in the background, so the window does not freeze.
     /// [`State::update`] receives the result.
     pub fn train(&mut self) {
+        // The library gives such an input no effect: the app says so instead.
+        if let Some(index) = (0..self.x_columns.len())
+            .find(|&i| self.x.len() > 1 && self.x.iter().all(|row| row[i] == self.x[0][i]))
+        {
+            let text = format!("{} has the same value in every row", self.x_columns[index]);
+            self.error(text);
+            return;
+        }
         let mut trainer = Trainer::new()
             .iterations(self.iterations)
             .regularization(self.regularization);
@@ -542,10 +550,6 @@ impl State {
             return;
         };
         let result = match receiver.try_recv() {
-            Ok(Err(Error::ConstantInput { index })) => Err(format!(
-                "{} has the same value in every row",
-                self.x_columns[index]
-            )),
             Ok(result) => result.map_err(|e| e.to_string()),
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => Err("the training stopped".to_string()),
