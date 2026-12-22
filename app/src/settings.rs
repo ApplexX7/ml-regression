@@ -78,6 +78,7 @@ impl Settings {
             ModelKind::MultipleLinear => "multiple-linear",
             ModelKind::Polynomial => "polynomial",
             ModelKind::Logistic => "logistic",
+            ModelKind::Multiclass => "multiclass",
         };
         let mut lines = vec![format!("theme {theme}"), format!("model {kind}")];
         let mut add_path = |name: &str, path: &PathBuf| {
@@ -107,6 +108,7 @@ impl Settings {
                 ("model", "multiple-linear") => settings.kind = ModelKind::MultipleLinear,
                 ("model", "polynomial") => settings.kind = ModelKind::Polynomial,
                 ("model", "logistic") => settings.kind = ModelKind::Logistic,
+                ("model", "multiclass") => settings.kind = ModelKind::Multiclass,
                 ("animations", "false") => settings.animations = false,
                 ("name", name) => settings.name = name.to_string(),
                 ("folder", path) => settings.folder = Some(PathBuf::from(path)),

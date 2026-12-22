@@ -69,7 +69,7 @@ fn model_card(ui: &mut Ui, kind: ModelKind, rows: usize) -> bool {
         // Room for the longest text, so all the cards have the same height. Cards in
         // several rows are wider, so their texts need fewer lines.
         ui.scope(|ui| {
-            ui.set_min_height(if rows > 1 { 36.0 } else { 72.0 });
+            ui.set_min_height(if rows > 1 { 54.0 } else { 72.0 });
             ui.label(kind.description());
         });
     }
@@ -129,6 +129,23 @@ fn draw(painter: &Painter, rect: Rect, kind: ModelKind, yellow: Color32) {
                 (0.94, 0.7),
             ] {
                 painter.circle_filled(at(x, y), 5.0, blue);
+            }
+        }
+        ModelKind::Multiclass => {
+            // Three groups of points, each in its own area.
+            let colors = [blue, yellow, Color32::from_rgb(0x00, 0xb8, 0x94)];
+            let border = Stroke::new(2.0, yellow.gamma_multiply(0.6));
+            painter.line_segment([at(0.36, 0.0), at(0.3, 1.0)], border);
+            painter.line_segment([at(0.66, 0.0), at(0.74, 1.0)], border);
+            let points = [
+                [(0.08, 0.3), (0.18, 0.7), (0.24, 0.2), (0.12, 0.85)],
+                [(0.45, 0.25), (0.52, 0.75), (0.58, 0.4), (0.48, 0.55)],
+                [(0.8, 0.2), (0.88, 0.6), (0.94, 0.3), (0.84, 0.9)],
+            ];
+            for (group, color) in points.iter().zip(colors) {
+                for &(x, y) in group {
+                    painter.circle_filled(at(x, y), 5.0, color);
+                }
             }
         }
         ModelKind::Logistic => {

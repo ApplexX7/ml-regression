@@ -84,7 +84,7 @@ impl Graphs {
             });
         });
         if state.tab == Tab::Model
-            && !(state.yes_no() && state.has_several_inputs())
+            && state.shows_points()
             && let Some((drawn, all)) = state.drawn_rows()
         {
             ui.weak(format!("The graph shows {drawn} of the {all} rows"));
@@ -94,6 +94,7 @@ impl Graphs {
         match state.tab {
             Tab::Loss => self.loss(ui, state, time),
             Tab::Inputs => inputs(ui, state, time),
+            Tab::Model if state.task == Task::Groups => self.groups(ui, state, time),
             Tab::Model if !state.has_several_inputs() => {
                 let data = match on {
                     true => {
@@ -118,7 +119,12 @@ impl Graphs {
 
     /// Keeps the view still as long as something moves. Without this, the axes would
     /// follow the line.
-    fn set_view(&mut self, plot: &mut PlotUi<'_>, moving: bool, view: Option<PlotBounds>) {
+    pub(crate) fn set_view(
+        &mut self,
+        plot: &mut PlotUi<'_>,
+        moving: bool,
+        view: Option<PlotBounds>,
+    ) {
         if let (true, Some(view)) = (moving, view) {
             plot.set_plot_bounds(view);
         } else if self.moving {
@@ -180,7 +186,7 @@ impl Graphs {
                 let name = match state.task {
                     Task::Number => "Regression line",
                     Task::Curve => "Regression curve",
-                    Task::YesNo => "Probability",
+                    Task::YesNo | Task::Groups => "Probability",
                 };
                 plot.line(Line::new(name, curve).width(3.0).color(colors.line));
             }
@@ -255,7 +261,7 @@ impl Graphs {
         plot(ui, format!("loss {}", state.model_version))
             .include_y(0.0)
             .x_axis_label("Step")
-            .y_axis_label(match state.yes_no() {
+            .y_axis_label(match state.task.classifies() {
                 true => "Log loss",
                 false => "Mean squared error",
             })
@@ -359,12 +365,16 @@ fn answers(ui: &mut Ui, state: &State, time: f32) {
 fn inputs(ui: &mut Ui, state: &mut State, time: f32) {
     let effects = state.summary().effects;
     ui.label("How much each input counts. The inputs at the top matter the most.");
-    let direction = match state.yes_no() {
-        true => format!(
+    let direction = match state.task {
+        Task::YesNo => format!(
             "To the right: {} gets more likely when the input grows. To the left: less likely.",
             state.words[1]
         ),
-        false => format!(
+        Task::Groups => format!(
+            "The longer the bar, the more the input changes which {} the model chooses.",
+            state.y_column
+        ),
+        Task::Number | Task::Curve => format!(
             "To the right: {} gets higher when the input grows. To the left: lower.",
             state.y_column
         ),
@@ -428,7 +438,7 @@ fn inputs(ui: &mut Ui, state: &mut State, time: f32) {
     });
 }
 
-fn plot<'a>(ui: &Ui, id: String) -> Plot<'a> {
+pub fn plot<'a>(ui: &Ui, id: String) -> Plot<'a> {
     Plot::new(id)
         .x_grid_spacer(grid)
         .y_grid_spacer(grid)
@@ -451,7 +461,7 @@ fn axis_label(mark: GridMark) -> String {
 }
 
 /// The view that shows all the points, with some space around them.
-fn view(points: &[[f64; 2]]) -> Option<PlotBounds> {
+pub fn view(points: &[[f64; 2]]) -> Option<PlotBounds> {
     let mut view = PlotBounds::NOTHING;
     for &[x, y] in points {
         view.extend_with_x(x);
@@ -498,17 +508,17 @@ fn loss_curve(losses: &[f64], highest: f64, last: f64) -> Vec<[f64; 2]> {
 }
 
 /// The colors of the graphs. They stay different for colorblind people.
-struct Colors {
-    data: Color32,
+pub struct Colors {
+    pub data: Color32,
     /// The rows that the model has never seen, and what is wrong.
-    new_data: Color32,
-    line: Color32,
+    pub new_data: Color32,
+    pub line: Color32,
     prediction: Color32,
     limit: Color32,
 }
 
 impl Colors {
-    fn new(dark_mode: bool) -> Self {
+    pub fn new(dark_mode: bool) -> Self {
         if dark_mode {
             Self {
                 data: Color32::from_rgb(51, 140, 237),

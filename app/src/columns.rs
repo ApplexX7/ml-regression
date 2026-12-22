@@ -40,6 +40,10 @@ fn choose_columns(ui: &mut Ui, state: &mut State) {
                 choose_answers(ui, state);
                 return;
             }
+            if state.kind == ModelKind::Multiclass {
+                choose_groups(ui, state);
+                return;
+            }
             if !state.kind.can_have_several_inputs() {
                 ui.strong("X");
                 ui.label("What you know, such as km, age or size");
@@ -111,6 +115,51 @@ fn choose_answers(ui: &mut Ui, state: &mut State) {
     ui.end_row();
 }
 
+/// The column with the groups.
+fn choose_groups(ui: &mut Ui, state: &mut State) {
+    ui.strong("Y");
+    let Some(groups) = state.table.groups.get(state.group_index) else {
+        ui.label(
+            "What you want to predict. It needs 3 to 20 different answers, such as the kinds \
+             of a flower",
+        );
+        ui.end_row();
+        return;
+    };
+    ui.label("The group to predict, such as the kind");
+    let mut name = groups.name.clone();
+    let mut index = state.group_index;
+    ComboBox::from_id_salt("groups")
+        .width(160.0)
+        .selected_text(name.as_str())
+        .show_ui(ui, |ui| {
+            for (i, groups) in state.table.groups.iter().enumerate() {
+                ui.selectable_value(&mut index, i, groups.name.as_str());
+            }
+        });
+    ui.horizontal(|ui| {
+        ui.label("Name");
+        ui.add(TextEdit::singleline(&mut name).desired_width(160.0));
+    });
+    ui.end_row();
+    state.table.groups[state.group_index].name = name;
+    state.group_index = index;
+
+    ui.strong("Groups");
+    let names = &state.table.groups[state.group_index].names;
+    let shown: Vec<String> = names.iter().take(6).map(|name| cut(name, 14)).collect();
+    let more = match names.len() > 6 {
+        true => format!(" and {} more", names.len() - 6),
+        false => String::new(),
+    };
+    ui.label(format!(
+        "{} groups: {}{more}",
+        names.len(),
+        shown.join(", ")
+    ));
+    ui.end_row();
+}
+
 /// A check box and a name for each column, except the one to predict.
 fn choose_inputs(ui: &mut Ui, state: &mut State) {
     ui.strong("Inputs: what you know, such as km, age or size");
@@ -147,6 +196,8 @@ fn preview(ui: &mut Ui, table: &Table) {
     // The answers that are numbers are already in the columns.
     let answers = table.answers.iter();
     let texts: Vec<_> = answers.filter(|a| a.column.is_none()).collect();
+    let groups = table.groups.iter();
+    let groups: Vec<_> = groups.filter(|g| g.column.is_none()).collect();
     ScrollArea::horizontal().show(ui, |ui| {
         Grid::new("preview")
             .striped(true)
@@ -158,6 +209,9 @@ fn preview(ui: &mut Ui, table: &Table) {
                 for answers in &texts {
                     ui.strong(&answers.name);
                 }
+                for groups in &groups {
+                    ui.strong(&groups.name);
+                }
                 ui.end_row();
                 for row in 0..table.len().min(PREVIEW_ROWS) {
                     for column in &table.columns {
@@ -165,6 +219,9 @@ fn preview(ui: &mut Ui, table: &Table) {
                     }
                     for answers in &texts {
                         ui.label(&answers.words[usize::from(answers.second[row])]);
+                    }
+                    for groups in &groups {
+                        ui.label(&groups.names[groups.group[row]]);
                     }
                     ui.end_row();
                 }

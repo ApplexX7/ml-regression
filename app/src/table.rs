@@ -46,12 +46,71 @@ impl Answers {
     }
 }
 
+/// The most groups that multi-class logistic regression is offered for.
+pub const MOST_GROUPS: usize = 20;
+
+/// A column with 3 to 20 different values, such as the kinds of a flower.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Groups {
+    pub name: String,
+    /// The names of the groups, from the smallest number, or in alphabetical order.
+    pub names: Vec<String>,
+    /// The group of each row, as a position in the names.
+    pub group: Vec<usize>,
+    /// Its position in the columns of numbers, if the groups are numbers.
+    pub column: Option<usize>,
+}
+
+impl Groups {
+    /// Finds the groups of a column. Large and small letters are the same. Groups that are
+    /// numbers have to be whole numbers, and each group needs 2 rows on average: otherwise
+    /// the column is probably a measure or a name, such as a price or a city.
+    fn find(name: &str, values: &[&str], column: Option<usize>) -> Option<Self> {
+        if values.iter().any(|value| value.is_empty()) {
+            return None;
+        }
+        let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+        let mut names: Vec<String> = Vec::new();
+        for value in values {
+            if !names.iter().any(|name| same(name, value)) {
+                names.push(value.to_string());
+            }
+            if names.len() > MOST_GROUPS {
+                return None;
+            }
+        }
+        let whole = |name: &String| !name.contains(['.', 'e', 'E']);
+        if names.len() < 3 || values.len() < 2 * names.len() {
+            return None;
+        }
+        if column.is_some() && !names.iter().all(whole) {
+            return None;
+        }
+        names.sort_by(|a, b| match (a.parse::<f64>(), b.parse::<f64>()) {
+            (Ok(a), Ok(b)) => a.total_cmp(&b),
+            _ => a.to_lowercase().cmp(&b.to_lowercase()),
+        });
+        let group = values
+            .iter()
+            .map(|value| names.iter().position(|name| same(name, value)))
+            .collect::<Option<_>>()?;
+        Some(Self {
+            name: name.to_string(),
+            names,
+            group,
+            column,
+        })
+    }
+}
+
 /// The columns that contain only numbers, all with the same length.
 #[derive(Debug, Default)]
 pub struct Table {
     pub columns: Vec<Column>,
     /// The columns with two answers, for logistic regression.
     pub answers: Vec<Answers>,
+    /// The columns with 3 to 20 groups, for multi-class logistic regression.
+    pub groups: Vec<Groups>,
     /// The other columns, each with its first value that is not a number.
     pub hidden: Vec<String>,
 }
@@ -96,6 +155,7 @@ impl Table {
                 // With 2 rows, any 2 names would be answers.
                 if only_text && texts.len() > 2 {
                     table.answers.extend(Answers::find(&name, &texts, None));
+                    table.groups.extend(Groups::find(&name, &texts, None));
                 }
                 table
                     .hidden
@@ -108,10 +168,14 @@ impl Table {
                 let position = table.columns.len();
                 let answers = Answers::find(&name, &texts, Some(position));
                 table.answers.extend(answers);
+                table
+                    .groups
+                    .extend(Groups::find(&name, &texts, Some(position)));
                 table.columns.push(Column { name, values });
             }
         }
-        let has_text_answers = table.answers.iter().any(|a| a.column.is_none());
+        let has_text_answers = table.answers.iter().any(|a| a.column.is_none())
+            || table.groups.iter().any(|g| g.column.is_none());
         if table.columns.is_empty() || table.columns.len() < 2 && !has_text_answers {
             return Err(format!(
                 "it needs at least 2 columns that contain only numbers, written like 1234.5. \
@@ -269,5 +333,39 @@ mod tests {
             let error = Table::parse(text).unwrap_err();
             assert!(error.contains(reason), "{text:?}: {error}");
         }
+    }
+
+    #[test]
+    fn finds_columns_with_groups() {
+        let text = "size,kind,rooms,price,city\n\
+                    1,Setosa,1,10,A\n2,versicolor,2,20,B\n3,setosa,3,30,C\n4,virginica,1,40,D\n\
+                    5,Versicolor,2,50,E\n6,virginica,3,60.5,F\n7,setosa,2,70,G";
+        let table = Table::parse(text).unwrap();
+        let found: Vec<_> = table
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.names.clone(), g.column))
+            .collect();
+        // The prices and the cities are all different: they are not groups.
+        let names = |names: [&str; 3]| names.map(str::to_string).to_vec();
+        assert_eq!(
+            found,
+            [
+                ("kind", names(["Setosa", "versicolor", "virginica"]), None),
+                ("rooms", names(["1", "2", "3"]), Some(1)),
+            ]
+        );
+        assert_eq!(table.groups[0].group, [0, 1, 0, 2, 1, 2, 0]);
+        assert!(table.answers.is_empty());
+
+        // Decimals are measures, not groups, and 21 groups are too many.
+        let decimals = "x,y\n1.5,1\n2.5,2\n3.5,1\n1.5,2\n2.5,1\n3.5,2";
+        assert!(Table::parse(decimals).unwrap().groups.is_empty());
+        let many: String = (0..42).map(|i| format!("{i},g{}\n", i % 21)).collect();
+        // Without groups, one column of numbers is not enough.
+        assert!(Table::parse(&format!("x,y\n{many}")).is_err());
+        // One column of numbers is enough if there are groups.
+        let table = Table::parse("size,kind\n1,a\n2,b\n3,c\n4,a\n5,b\n6,c").unwrap();
+        assert_eq!((table.columns.len(), table.groups.len()), (1, 1));
     }
 }

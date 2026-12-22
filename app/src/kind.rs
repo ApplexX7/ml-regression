@@ -11,12 +11,19 @@ pub enum Task {
     Curve,
     /// Answers yes or no.
     YesNo,
+    /// Chooses one group out of several.
+    Groups,
 }
 
 impl Task {
     /// Whether the library can choose the learning rate itself.
     pub fn chooses_rate(self) -> bool {
-        matches!(self, Self::Curve | Self::YesNo)
+        matches!(self, Self::Curve | Self::YesNo | Self::Groups)
+    }
+
+    /// Whether the model chooses an answer, instead of estimating a number.
+    pub fn classifies(self) -> bool {
+        matches!(self, Self::YesNo | Self::Groups)
     }
 }
 
@@ -27,14 +34,16 @@ pub enum ModelKind {
     MultipleLinear,
     Polynomial,
     Logistic,
+    Multiclass,
 }
 
 impl ModelKind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Linear,
         Self::MultipleLinear,
         Self::Polynomial,
         Self::Logistic,
+        Self::Multiclass,
     ];
 
     pub fn name(self) -> &'static str {
@@ -43,6 +52,7 @@ impl ModelKind {
             Self::MultipleLinear => "Multiple linear regression",
             Self::Polynomial => "Polynomial regression",
             Self::Logistic => "Logistic regression",
+            Self::Multiclass => "Multi-class logistic regression",
         }
     }
 
@@ -61,6 +71,10 @@ impl ModelKind {
             }
             Self::Logistic => {
                 "Answer yes or no, with a probability, such as whether a customer will buy."
+            }
+            Self::Multiclass => {
+                "Choose one group out of several, with a probability for each, such as the kind \
+                 of a flower from its petals."
             }
         }
     }
@@ -103,6 +117,20 @@ impl ModelKind {
                  8, 10, yes\n\
                  9, 11, no"
             }
+            Self::Multiclass => {
+                "petal length, petal width, kind\n\
+                 1.4, 0.2, setosa\n\
+                 1.3, 0.3, setosa\n\
+                 1.6, 0.4, setosa\n\
+                 4.5, 1.5, versicolor\n\
+                 4.0, 1.2, versicolor\n\
+                 4.7, 1.4, versicolor\n\
+                 5.5, 1.9, versicolor\n\
+                 4.9, 1.5, virginica\n\
+                 5.6, 2.1, virginica\n\
+                 6.0, 2.5, virginica\n\
+                 5.5, 1.9, virginica"
+            }
         }
     }
 
@@ -113,6 +141,7 @@ impl ModelKind {
             Self::MultipleLinear => "the price of a car from its km, its age and its power",
             Self::Polynomial => "the fuel use of a car from its speed",
             Self::Logistic => "whether a customer will buy, yes or no",
+            Self::Multiclass => "the kind of a flower from the size of its petals",
         }
     }
 
@@ -121,11 +150,15 @@ impl ModelKind {
             Self::Linear | Self::MultipleLinear => Task::Number,
             Self::Polynomial => Task::Curve,
             Self::Logistic => Task::YesNo,
+            Self::Multiclass => Task::Groups,
         }
     }
 
     /// Whether any number of inputs can be chosen.
     pub fn can_have_several_inputs(self) -> bool {
-        matches!(self, Self::MultipleLinear | Self::Logistic)
+        matches!(
+            self,
+            Self::MultipleLinear | Self::Logistic | Self::Multiclass
+        )
     }
 }
