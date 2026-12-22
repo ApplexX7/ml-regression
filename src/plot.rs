@@ -3,6 +3,7 @@ use crate::logistic::check_answers;
 use crate::multi::check_rows;
 use crate::{Error, LogisticModel, Losses, Model, MultiModel, Split, check_data};
 mod curve;
+mod groups;
 mod scores;
 mod three;
 
@@ -51,6 +52,11 @@ type Group<'a> = (&'a str, RGBAColor, Vec<(f64, f64)>);
 /// - [`logistic_to_svg`](Plot::logistic_to_svg): the data and the curve of a logistic
 ///   regression
 /// - [`loss_to_svg`](Plot::loss_to_svg): how the loss goes down during training
+/// - [`groups_to_svg`](Plot::groups_to_svg): the data and the areas of each group of a
+///   multi-class model with two inputs
+/// - [`probabilities_to_svg`](Plot::probabilities_to_svg): the probability of each group
+///   for a multi-class model with one input
+/// - [`matrix_to_svg`](Plot::matrix_to_svg): the confusion matrix of a multi-class model
 ///
 /// These show if a model is good, and if it is
 /// [overfitting](crate#is-the-model-good):
@@ -701,7 +707,8 @@ impl Plot {
     /// Draws how much each input counts as bars, and returns the SVG code.
     ///
     /// `effects` comes from [`MultiModel::input_effects`] or
-    /// [`LogisticModel::input_effects`], and `names` has the name of each input. The
+    /// [`LogisticModel::input_effects`], or is one group of
+    /// [`MulticlassModel::input_effects`](crate::MulticlassModel::input_effects), and `names` has the name of each input. The
     /// input that counts the most is at the top.
     ///
     /// - **A long bar**: the model relies on this input. If one bar is much longer than
