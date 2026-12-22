@@ -8,7 +8,9 @@ use crate::Error;
 /// show it, but the ones on the test data do.
 ///
 /// It works with one input (`Split<f64>`) and with rows of inputs, such as
-/// `Split<[f64; 2]>` or `Split<Vec<f64>>`.
+/// `Split<[f64; 2]>` or `Split<Vec<f64>>`. The results are numbers, or groups for
+/// [`Trainer::fit_multiclass`](crate::Trainer::fit_multiclass), such as
+/// `Split<[f64; 2], &str>`.
 ///
 /// ```
 /// use ml_regression::{Split, Trainer};
@@ -31,18 +33,18 @@ use crate::Error;
 ///
 /// If you already have two sets of data, fill the fields yourself.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Split<X> {
+pub struct Split<X, Y = f64> {
     /// The inputs to train with.
     pub train_x: Vec<X>,
     /// The results to train with.
-    pub train_y: Vec<f64>,
+    pub train_y: Vec<Y>,
     /// The inputs to test with.
     pub test_x: Vec<X>,
     /// The results to test with.
-    pub test_y: Vec<f64>,
+    pub test_y: Vec<Y>,
 }
 
-impl<X: Clone> Split<X> {
+impl<X: Clone, Y: Clone> Split<X, Y> {
     /// Mixes the rows and keeps a part of them for the test: 0.2 keeps 20%, which is a
     /// good choice for most data.
     ///
@@ -56,7 +58,7 @@ impl<X: Clone> Split<X> {
     /// Do not mix rows that follow each other in time, such as the sales of each day:
     /// the model would learn from the future. Train with the first ones and test with
     /// the last ones instead.
-    pub fn new(x: &[X], y: &[f64], test_share: f64) -> Result<Self, Error> {
+    pub fn new(x: &[X], y: &[Y], test_share: f64) -> Result<Self, Error> {
         Self::with_seed(x, y, test_share, 0)
     }
 
@@ -64,7 +66,7 @@ impl<X: Clone> Split<X> {
     ///
     /// With little data, the scores depend on which rows are in the test. Trying a few
     /// seeds shows how much.
-    pub fn with_seed(x: &[X], y: &[f64], test_share: f64, seed: u64) -> Result<Self, Error> {
+    pub fn with_seed(x: &[X], y: &[Y], test_share: f64, seed: u64) -> Result<Self, Error> {
         if x.len() != y.len() {
             return Err(Error::LengthMismatch {
                 x: x.len(),
@@ -83,7 +85,7 @@ impl<X: Clone> Split<X> {
         let order = shuffled(x.len(), seed);
         let (test, train) = order.split_at(tests);
         let rows = |part: &[usize]| part.iter().map(|&row| x[row].clone()).collect();
-        let results = |part: &[usize]| part.iter().map(|&row| y[row]).collect();
+        let results = |part: &[usize]| part.iter().map(|&row| y[row].clone()).collect();
         Ok(Self {
             train_x: rows(train),
             train_y: results(train),
@@ -96,8 +98,8 @@ impl<X: Clone> Split<X> {
 /// The loss of each step of a training, on the two parts of a [`Split`].
 ///
 /// Both lists start with the loss before training, and have the same length. They
-/// contain the mean squared error for linear regression, and the log loss for logistic
-/// regression.
+/// contain the mean squared error for linear and polynomial regression, and the log loss
+/// for logistic regression, with two groups or more.
 ///
 /// - **Both go down and end close to each other**: the model is as good on new data as
 ///   on the training data.

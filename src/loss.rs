@@ -17,7 +17,8 @@ use std::fmt;
 /// lowest for the same model as the one that training looks for.
 ///
 /// These losses are for models that estimate a number. For yes or no, see
-/// [`LogisticModel::log_loss`](crate::LogisticModel::log_loss).
+/// [`LogisticModel::log_loss`](crate::LogisticModel::log_loss), and for several groups
+/// [`MulticlassModel::log_loss`](crate::MulticlassModel::log_loss).
 ///
 /// A loss only measures a model. Training always lowers the mean squared
 /// error, whatever the loss you choose here.

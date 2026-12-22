@@ -42,8 +42,15 @@ pub enum Error {
         index: usize,
     },
     /// All the answers are the same, so there is nothing to tell apart. Only for
-    /// [`LogisticModel`](crate::LogisticModel).
+    /// [`LogisticModel`](crate::LogisticModel), [`MulticlassModel`](crate::MulticlassModel)
+    /// and [`Folds::balanced`](crate::Folds::balanced).
     SingleAnswer,
+    /// A group is not one of the groups of the model, so its score cannot be measured.
+    /// Only for [`MulticlassModel`](crate::MulticlassModel).
+    UnknownGroup {
+        /// Position of the group in `y`, starting at 0.
+        index: usize,
+    },
     /// The share of rows for the test is not between 0 and 1. Only for
     /// [`Split`](crate::Split).
     InvalidTestShare,
@@ -90,6 +97,15 @@ pub enum Error {
         /// The number of inputs of the model.
         inputs: usize,
     },
+    /// There are too many groups for the graph: the colors and shapes would be too hard
+    /// to tell apart.
+    #[cfg(feature = "plot")]
+    TooManyGroups {
+        /// The number of groups.
+        groups: usize,
+        /// The most that the graph can show.
+        most: usize,
+    },
     /// The graph could not be drawn, for example because the values are too
     /// large.
     #[cfg(feature = "plot")]
@@ -122,7 +138,12 @@ impl fmt::Display for Error {
             ),
             Error::SingleAnswer => write!(
                 f,
-                "all answers are the same, at least one yes (1) and one no (0) are needed"
+                "all the answers are the same: at least two different ones are needed, such as \
+                 yes (1) and no (0)"
+            ),
+            Error::UnknownGroup { index } => write!(
+                f,
+                "group {index} (counting from 0) is not one of the groups that the model learned"
             ),
             Error::InvalidTestShare => write!(
                 f,
@@ -163,6 +184,11 @@ impl fmt::Display for Error {
                 "inputs {first} and {second} cannot be drawn: choose two different inputs from 0 \
                  to {}",
                 inputs.saturating_sub(1)
+            ),
+            #[cfg(feature = "plot")]
+            Error::TooManyGroups { groups, most } => write!(
+                f,
+                "{groups} groups are too many for this graph: it can show up to {most}"
             ),
             #[cfg(feature = "plot")]
             Error::Drawing => write!(f, "the graph could not be drawn"),

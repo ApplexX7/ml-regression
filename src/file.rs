@@ -1,6 +1,7 @@
-use crate::{LogisticModel, Model, MultiModel, PolynomialModel};
-use csv::{ErrorKind, ReaderBuilder, Trim};
+use crate::{LogisticModel, Model, MultiModel, MulticlassModel, PolynomialModel};
+use csv::{ErrorKind, ReaderBuilder, Trim, WriterBuilder};
 use std::path::Path;
+use std::str::FromStr;
 use std::{fmt, fs, io};
 
 /// Everything that can go wrong when reading or writing a file.
@@ -188,6 +189,90 @@ impl PolynomialModel {
     }
 }
 
+/// The first line of a saved multi-class model, like [`LOGISTIC`].
+const MULTICLASS: &str = "multiclass";
+
+impl<G: fmt::Display> MulticlassModel<G> {
+    /// Saves the model in a file: a line with `multiclass`, then one line per group, as
+    /// `group,theta0,theta1,...`. Names with a comma or a quote are written between
+    /// quotes, as in any CSV file.
+    ///
+    /// Needs the `csv` feature.
+    ///
+    /// ```no_run
+    /// use ml_regression::{MulticlassModel, Trainer};
+    ///
+    /// let petals = [[1.4, 0.2], [1.3, 0.2], [4.7, 1.4], [4.5, 1.5], [6.0, 2.5], [5.9, 2.1]];
+    /// let kinds = ["setosa", "setosa", "versicolor", "versicolor", "virginica", "virginica"];
+    /// let model = Trainer::new().fit_multiclass(&petals, &kinds)?;
+    /// model.save("flowers.csv")?;
+    ///
+    /// // Later, or in another program:
+    /// let model: MulticlassModel<String> = MulticlassModel::load("flowers.csv")?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), FileError> {
+        let mut writer = WriterBuilder::new().flexible(true).from_writer(Vec::new());
+        let mut write = |record: Vec<String>| writer.write_record(record).map_err(csv_error);
+        write(vec![MULTICLASS.to_string()])?;
+        let groups = self.groups.iter().zip(&self.theta0s).zip(&self.thetas);
+        for ((group, theta0), thetas) in groups {
+            let numbers = std::iter::once(theta0).chain(thetas).map(f64::to_string);
+            write(std::iter::once(group.to_string()).chain(numbers).collect())?;
+        }
+        let bytes = writer
+            .into_inner()
+            .map_err(|e| FileError::Io(e.into_error()))?;
+        fs::write(path, bytes).map_err(FileError::Io)
+    }
+}
+
+impl<G: FromStr> MulticlassModel<G> {
+    /// Loads a model saved with [`MulticlassModel::save`]. The names of the groups are
+    /// read as `G`, such as `String` or a whole number.
+    ///
+    /// Needs the `csv` feature.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, FileError> {
+        let content = fs::read(path).map_err(FileError::Io)?;
+        let mut reader = ReaderBuilder::new()
+            .has_headers(false)
+            .flexible(true)
+            .from_reader(&content[..]);
+        let mut records = reader.records();
+        let first = records.next().and_then(Result::ok);
+        if first.as_ref().map(|first| first.iter().collect::<Vec<_>>()) != Some(vec![MULTICLASS]) {
+            return Err(FileError::InvalidModel);
+        }
+        let mut model = Self {
+            groups: Vec::new(),
+            theta0s: Vec::new(),
+            thetas: Vec::new(),
+        };
+        for record in records {
+            let record = record.map_err(|_| FileError::InvalidModel)?;
+            let group = record.get(0).and_then(|name| name.parse().ok());
+            let numbers: Option<Vec<f64>> = record
+                .iter()
+                .skip(1)
+                .map(|v| v.trim().parse().ok().filter(|v: &f64| v.is_finite()))
+                .collect();
+            match (group, numbers.as_deref()) {
+                (Some(group), Some([theta0, thetas @ ..])) if !thetas.is_empty() => {
+                    model.groups.push(group);
+                    model.theta0s.push(*theta0);
+                    model.thetas.push(thetas.to_vec());
+                }
+                _ => return Err(FileError::InvalidModel),
+            }
+        }
+        let inputs = model.thetas.first().map_or(0, Vec::len);
+        if model.groups.len() < 2 || model.thetas.iter().any(|thetas| thetas.len() != inputs) {
+            return Err(FileError::InvalidModel);
+        }
+        Ok(model)
+    }
+}
+
 fn parse_thetas(content: &str) -> Option<Vec<f64>> {
     content
         .trim()
@@ -256,6 +341,52 @@ pub fn read_csv_multi(
         .map(|i| columns.iter().map(|column| column[i]).collect())
         .collect();
     Ok((rows, y))
+}
+
+/// Reads several input columns and a column of groups of a CSV file, for
+/// [`Trainer::fit_multiclass`](crate::Trainer::fit_multiclass).
+///
+/// The groups are the texts of the column, such as `setosa` or `virginica`, without the
+/// spaces around them. Needs the `csv` feature.
+///
+/// ```no_run
+/// use ml_regression::{Trainer, read_csv_groups};
+///
+/// let (petals, kinds) = read_csv_groups("iris.csv", &["length", "width"], "kind")?;
+/// let model = Trainer::new().fit_multiclass(&petals, &kinds)?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn read_csv_groups(
+    path: impl AsRef<Path>,
+    x_columns: &[&str],
+    group_column: &str,
+) -> Result<(Vec<Vec<f64>>, Vec<String>), FileError> {
+    let mut reader = ReaderBuilder::new()
+        .trim(Trim::All)
+        .from_path(path)
+        .map_err(csv_error)?;
+    let headers = reader.headers().map_err(csv_error)?;
+    let position = |name: &str| {
+        let found = headers.iter().position(|h| h == name);
+        found.ok_or_else(|| FileError::MissingColumn(name.to_string()))
+    };
+    let inputs = x_columns
+        .iter()
+        .map(|&name| position(name))
+        .collect::<Result<Vec<_>, _>>()?;
+    let group = position(group_column)?;
+
+    let (mut rows, mut groups) = (Vec::new(), Vec::new());
+    for record in reader.records() {
+        let record = record.map_err(csv_error)?;
+        let line = record.position().map_or(0, |p| p.line());
+        let row = inputs
+            .iter()
+            .map(|&index| parse_number(&record[index], line));
+        rows.push(row.collect::<Result<Vec<_>, _>>()?);
+        groups.push(record[group].to_string());
+    }
+    Ok((rows, groups))
 }
 
 /// Reads the columns with these names, in this order.
@@ -438,6 +569,66 @@ mod tests {
             let result = PolynomialModel::load(&file.0);
             assert!(matches!(result, Err(FileError::InvalidModel)), "{content}");
         }
+    }
+
+    #[test]
+    fn saves_and_loads_a_multiclass_model() {
+        let file = TempFile::new("multiclass.csv", "");
+        let model = MulticlassModel {
+            groups: vec!["a, \"quoted\" name".to_string(), "b".to_string()],
+            theta0s: vec![-4.077713403, 1e-9],
+            thetas: vec![vec![-0.1 - 0.2, 3.0], vec![0.5, -7.25]],
+        };
+        model.save(&file.0).unwrap();
+        assert_eq!(MulticlassModel::load(&file.0).unwrap(), model);
+        assert!(matches!(
+            LogisticModel::load(&file.0),
+            Err(FileError::InvalidModel)
+        ));
+        let numbers = model_of_numbers();
+        numbers.save(&file.0).unwrap();
+        assert_eq!(MulticlassModel::<u8>::load(&file.0).unwrap(), numbers);
+
+        for content in [
+            "",
+            "1,2,3\n",
+            "multiclass\n",
+            "multiclass\na,1,2\n",
+            "multiclass\na,1,2\nb,1\n",
+            "multiclass\na,1,2\nb,1,x\n",
+            "multiclass\na,1,2,3\nb,1,2\n",
+        ] {
+            let file = TempFile::new("not-multiclass.csv", content);
+            let result = MulticlassModel::<String>::load(&file.0);
+            assert!(matches!(result, Err(FileError::InvalidModel)), "{content}");
+        }
+        let file = TempFile::new("not-numbers.csv", "multiclass\na,1,2\nb,1,2\n");
+        let result = MulticlassModel::<u8>::load(&file.0);
+        assert!(matches!(result, Err(FileError::InvalidModel)));
+    }
+
+    fn model_of_numbers() -> MulticlassModel<u8> {
+        MulticlassModel {
+            groups: vec![3, 7],
+            theta0s: vec![1.0, 2.0],
+            thetas: vec![vec![0.5], vec![-0.5]],
+        }
+    }
+
+    #[test]
+    fn reads_a_column_of_groups() {
+        let file = TempFile::new(
+            "groups.csv",
+            "length,kind,width\n1.4, setosa ,0.2\n4.7,versicolor,1.4\n",
+        );
+        let (x, groups) = read_csv_groups(&file.0, &["width", "length"], "kind").unwrap();
+        assert_eq!(x, vec![vec![0.2, 1.4], vec![1.4, 4.7]]);
+        assert_eq!(groups, ["setosa", "versicolor"]);
+        let error = read_csv_groups(&file.0, &["width"], "color").unwrap_err();
+        assert!(matches!(error, FileError::MissingColumn(name) if name == "color"));
+        let file = TempFile::new("bad-groups.csv", "a,kind\nx,setosa\n");
+        let error = read_csv_groups(&file.0, &["a"], "kind").unwrap_err();
+        assert!(matches!(error, FileError::InvalidValue { line: 2, .. }));
     }
 
     #[test]
