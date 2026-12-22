@@ -1,5 +1,16 @@
 //! The models that the app offers. A new model needs a new entry here.
 
+/// What a model does with the data. Models with the same task use the same data, so
+/// changing between them keeps the trained model.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Task {
+    /// Estimates a number.
+    #[default]
+    Number,
+    /// Answers yes or no.
+    YesNo,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ModelKind {
     #[default]
@@ -72,6 +83,13 @@ impl ModelKind {
             Self::Linear => "the price of a car from its km",
             Self::MultipleLinear => "the price of a car from its km, its age and its power",
             Self::Logistic => "whether a customer will buy, yes or no",
+        }
+    }
+
+    pub fn task(self) -> Task {
+        match self {
+            Self::Linear | Self::MultipleLinear => Task::Number,
+            Self::Logistic => Task::YesNo,
         }
     }
 

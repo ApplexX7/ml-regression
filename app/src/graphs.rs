@@ -83,7 +83,7 @@ impl Graphs {
             });
         });
         if state.tab == Tab::Model
-            && !(state.logistic && state.has_several_inputs())
+            && !(state.yes_no() && state.has_several_inputs())
             && let Some((drawn, all)) = state.drawn_rows()
         {
             ui.weak(format!("The graph shows {drawn} of the {all} rows"));
@@ -104,13 +104,13 @@ impl Graphs {
                 self.curve(ui, state, data, time);
             }
             Tab::Model if state.model.is_none() => {
-                let text = match state.logistic {
+                let text = match state.yes_no() {
                     true => "Press Train to see the right and wrong answers",
                     false => "Press Train to compare the estimates with the real values",
                 };
                 ui.centered_and_justified(|ui| ui.label(text));
             }
-            Tab::Model if state.logistic => answers(ui, state, time),
+            Tab::Model if state.yes_no() => answers(ui, state, time),
             Tab::Model => self.comparison(ui, state, time),
         }
     }
@@ -147,11 +147,11 @@ impl Graphs {
             view.min()[0] + view.width() * f64::from(data)
         });
 
-        let y_name = match state.logistic {
+        let y_name = match state.yes_no() {
             true => format!("Probability of {}", state.words[1]),
             false => state.y_column.clone(),
         };
-        let legend = match state.logistic {
+        let legend = match state.yes_no() {
             true => Legend::default().position(Corner::RightBottom),
             false => Legend::default(),
         };
@@ -160,7 +160,7 @@ impl Graphs {
             .x_axis_label(state.x_columns.join(", "))
             .y_axis_label(y_name)
             .legend(legend);
-        if state.logistic {
+        if state.yes_no() {
             plot = plot.y_axis_formatter(|mark, _| match (-0.001..1.001).contains(&mark.value) {
                 true => format!("{:.0}%", mark.value * 100.0),
                 false => String::new(),
@@ -168,7 +168,7 @@ impl Graphs {
         }
         plot.show(ui, |plot| {
             self.set_view(plot, data < 1.0 || !finished, view);
-            if state.logistic && curve.is_some() {
+            if state.yes_no() && curve.is_some() {
                 plot.hline(
                     HLine::new("Limit of 50%", 0.5)
                         .style(LineStyle::dashed_loose())
@@ -176,7 +176,7 @@ impl Graphs {
                 );
             }
             if let Some(curve) = curve {
-                let name = match state.logistic {
+                let name = match state.yes_no() {
                     true => "Probability",
                     false => "Regression line",
                 };
@@ -253,7 +253,7 @@ impl Graphs {
         plot(ui, format!("loss {}", state.model_version))
             .include_y(0.0)
             .x_axis_label("Step")
-            .y_axis_label(match state.logistic {
+            .y_axis_label(match state.yes_no() {
                 true => "Log loss",
                 false => "Mean squared error",
             })
@@ -357,7 +357,7 @@ fn answers(ui: &mut Ui, state: &State, time: f32) {
 fn inputs(ui: &mut Ui, state: &mut State, time: f32) {
     let effects = state.summary().effects;
     ui.label("How much each input counts. The inputs at the top matter the most.");
-    let direction = match state.logistic {
+    let direction = match state.yes_no() {
         true => format!(
             "To the right: {} gets more likely when the input grows. To the left: less likely.",
             state.words[1]

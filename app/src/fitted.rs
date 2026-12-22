@@ -1,5 +1,6 @@
 //! A trained model of any kind, and how it is trained.
 
+use crate::kind::Task;
 use ml_regression::{
     ConfusionMatrix, Error, LogisticModel, Loss, Losses, MultiModel, Split, Trainer,
 };
@@ -15,69 +16,91 @@ const MOMENTS: u32 = 60;
 /// Nobody should wait for the animation, so large data has fewer moments.
 const TIME_FOR_MOMENTS: Duration = Duration::from_millis(400);
 
+/// A trained model: one of the models of the library. A new kind of model needs a new
+/// entry here.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Fitted {
-    /// Whether the model answers yes or no, instead of estimating a number.
-    pub logistic: bool,
-    pub theta0: f64,
-    pub thetas: Vec<f64>,
+pub enum Fitted {
+    /// Estimates a number from one or several inputs.
+    Linear(MultiModel),
+    /// Answers yes or no, with a probability.
+    Logistic(LogisticModel),
 }
 
 impl From<MultiModel> for Fitted {
     fn from(model: MultiModel) -> Self {
-        Self {
-            logistic: false,
-            theta0: model.theta0,
-            thetas: model.thetas,
-        }
+        Self::Linear(model)
     }
 }
 
 impl From<LogisticModel> for Fitted {
     fn from(model: LogisticModel) -> Self {
-        Self {
-            logistic: true,
-            theta0: model.theta0,
-            thetas: model.thetas,
-        }
+        Self::Logistic(model)
     }
 }
 
 impl Fitted {
     /// The model before training.
-    pub fn untrained(logistic: bool, inputs: usize) -> Self {
-        Self {
-            logistic,
-            theta0: 0.0,
-            thetas: vec![0.0; inputs],
+    pub fn untrained(task: Task, inputs: usize) -> Self {
+        let (theta0, thetas) = (0.0, vec![0.0; inputs]);
+        match task {
+            Task::Number => Self::Linear(MultiModel { theta0, thetas }),
+            Task::YesNo => Self::Logistic(LogisticModel { theta0, thetas }),
         }
     }
 
-    /// The model for functions about estimates.
-    pub fn linear(&self) -> MultiModel {
-        MultiModel {
-            theta0: self.theta0,
-            thetas: self.thetas.clone(),
+    /// What the model does with the data.
+    pub fn task(&self) -> Task {
+        match self {
+            Self::Linear(_) => Task::Number,
+            Self::Logistic(_) => Task::YesNo,
         }
     }
 
-    /// The model for functions about yes and no.
-    pub fn logistic(&self) -> LogisticModel {
-        LogisticModel {
-            theta0: self.theta0,
-            thetas: self.thetas.clone(),
+    pub fn theta0(&self) -> f64 {
+        match self {
+            Self::Linear(model) => model.theta0,
+            Self::Logistic(model) => model.theta0,
+        }
+    }
+
+    /// One theta for each input.
+    pub fn thetas(&self) -> &[f64] {
+        match self {
+            Self::Linear(model) => &model.thetas,
+            Self::Logistic(model) => &model.thetas,
+        }
+    }
+
+    /// The thetas, to change them.
+    fn thetas_mut(&mut self) -> (&mut f64, &mut Vec<f64>) {
+        match self {
+            Self::Linear(model) => (&mut model.theta0, &mut model.thetas),
+            Self::Logistic(model) => (&mut model.theta0, &mut model.thetas),
+        }
+    }
+
+    /// The model, if it estimates a number.
+    pub fn as_linear(&self) -> Option<&MultiModel> {
+        match self {
+            Self::Linear(model) => Some(model),
+            Self::Logistic(_) => None,
+        }
+    }
+
+    /// The model, if it answers yes or no.
+    pub fn as_logistic(&self) -> Option<&LogisticModel> {
+        match self {
+            Self::Logistic(model) => Some(model),
+            Self::Linear(_) => None,
         }
     }
 
     /// The estimate of each row, or its probability of yes. `None` if one of them
     /// cannot be calculated.
     pub fn values<'a>(&self, rows: impl Iterator<Item = &'a Vec<f64>>) -> Option<Vec<f64>> {
-        let values: Result<Vec<f64>, _> = if self.logistic {
-            let model = self.logistic();
-            rows.map(|row| model.probability(row)).collect()
-        } else {
-            let model = self.linear();
-            rows.map(|row| model.estimate(row)).collect()
+        let values: Result<Vec<f64>, _> = match self {
+            Self::Linear(model) => rows.map(|row| model.estimate(row)).collect(),
+            Self::Logistic(model) => rows.map(|row| model.probability(row)).collect(),
         };
         let values = values.ok()?;
         values
@@ -88,54 +111,58 @@ impl Fitted {
 
     /// The R² score, or the share of correct answers.
     pub fn score(&self, x: &[Vec<f64>], y: &[f64]) -> Option<f64> {
-        match self.logistic {
-            true => self.logistic().accuracy(x, y).ok(),
-            false => self.linear().r_squared(x, y).ok(),
+        match self {
+            Self::Linear(model) => model.r_squared(x, y).ok(),
+            Self::Logistic(model) => model.accuracy(x, y).ok(),
         }
     }
 
     /// The chosen loss, or the log loss.
     pub fn loss(&self, loss: Loss, x: &[Vec<f64>], y: &[f64]) -> Option<f64> {
-        match self.logistic {
-            true => self.logistic().log_loss(x, y).ok(),
-            false => self.linear().loss(loss, x, y).ok(),
+        match self {
+            Self::Linear(model) => model.loss(loss, x, y).ok(),
+            Self::Logistic(model) => model.log_loss(x, y).ok(),
         }
     }
 
     /// The right and wrong answers of a model for yes and no.
     pub fn answers(&self, x: &[Vec<f64>], y: &[f64]) -> Option<ConfusionMatrix> {
-        self.logistic
-            .then(|| self.logistic().confusion_matrix(x, y).ok())?
+        self.as_logistic()?.confusion_matrix(x, y).ok()
     }
 
     /// How much each input counts.
     pub fn effects(&self, x: &[Vec<f64>]) -> Option<Vec<f64>> {
-        self.linear().input_effects(x).ok()
-    }
-
-    /// A model between this one and another one. `part` goes from 0 to 1.
-    pub fn towards(&self, other: &Self, part: f64) -> Self {
-        let between = |a: f64, b: f64| a + (b - a) * part;
-        let thetas = self.thetas.iter().zip(&other.thetas);
-        Self {
-            logistic: other.logistic,
-            theta0: between(self.theta0, other.theta0),
-            thetas: thetas.map(|(&a, &b)| between(a, b)).collect(),
+        match self {
+            Self::Linear(model) => model.input_effects(x).ok(),
+            Self::Logistic(model) => model.input_effects(x).ok(),
         }
     }
 
+    /// A model between this one and another one, of the kind of the other one. `part`
+    /// goes from 0 to 1.
+    pub fn towards(&self, other: &Self, part: f64) -> Self {
+        let between = |a: f64, b: f64| a + (b - a) * part;
+        let mut model = other.clone();
+        let (theta0, thetas) = model.thetas_mut();
+        *theta0 = between(self.theta0(), *theta0);
+        for (theta, &start) in thetas.iter_mut().zip(self.thetas()) {
+            *theta = between(start, *theta);
+        }
+        model
+    }
+
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let result = match self.logistic {
-            true => self.logistic().save(path),
-            false => self.linear().save(path),
+        let result = match self {
+            Self::Linear(model) => model.save(path),
+            Self::Logistic(model) => model.save(path),
         };
         result.map_err(|e| e.to_string())
     }
 
-    pub fn load(path: &Path, logistic: bool) -> Result<Self, String> {
-        let result = match logistic {
-            true => LogisticModel::load(path).map(Self::from),
-            false => MultiModel::load(path).map(Self::from),
+    pub fn load(path: &Path, task: Task) -> Result<Self, String> {
+        let result = match task {
+            Task::Number => MultiModel::load(path).map(Self::from),
+            Task::YesNo => LogisticModel::load(path).map(Self::from),
         };
         result.map_err(|e| e.to_string())
     }
@@ -151,7 +178,7 @@ pub struct Moment {
 /// A training that is ready to start.
 pub struct Job {
     pub trainer: Trainer,
-    pub logistic: bool,
+    pub task: Task,
     pub x: Vec<Vec<f64>>,
     pub y: Vec<f64>,
     /// Whether some rows are kept to test the model.
@@ -175,12 +202,15 @@ impl Job {
     pub fn run(self) -> Result<Outcome, Error> {
         if !self.test {
             let (x, y) = (&self.x, &self.y);
-            let (model, train) = if self.logistic {
-                let (model, losses) = self.trainer.fit_logistic_with_losses(x, y)?;
-                (model.into(), losses)
-            } else {
-                let (model, losses) = self.trainer.fit_multi_with_losses(x, y)?;
-                (Fitted::from(model), losses)
+            let (model, train) = match self.task {
+                Task::Number => {
+                    let (model, losses) = self.trainer.fit_multi_with_losses(x, y)?;
+                    (Fitted::from(model), losses)
+                }
+                Task::YesNo => {
+                    let (model, losses) = self.trainer.fit_logistic_with_losses(x, y)?;
+                    (Fitted::from(model), losses)
+                }
             };
             let losses = Losses {
                 train,
@@ -196,12 +226,15 @@ impl Job {
         }
 
         let split = self.split()?;
-        let (model, losses) = if self.logistic {
-            let (model, losses) = self.trainer.fit_logistic_and_test(&split)?;
-            (Fitted::from(model), losses)
-        } else {
-            let (model, losses) = self.trainer.fit_multi_and_test(&split)?;
-            (Fitted::from(model), losses)
+        let (model, losses) = match self.task {
+            Task::Number => {
+                let (model, losses) = self.trainer.fit_multi_and_test(&split)?;
+                (Fitted::from(model), losses)
+            }
+            Task::YesNo => {
+                let (model, losses) = self.trainer.fit_logistic_and_test(&split)?;
+                (Fitted::from(model), losses)
+            }
         };
         let steps = losses.train.len() - 1;
         let moments = self.moments(&model, steps, &split.train_x, &split.train_y);
@@ -221,7 +254,7 @@ impl Job {
             let split = Split::with_seed(&self.x, &self.y, TEST_SHARE, seed)?;
             let one_answer = split.train_y.iter().all(|&y| y == split.train_y[0]);
             seed += 1;
-            if !self.logistic || !one_answer || seed == SEEDS {
+            if self.task != Task::YesNo || !one_answer || seed == SEEDS {
                 return Ok(split);
             }
         }
@@ -233,7 +266,7 @@ impl Job {
         if !self.animate {
             return Vec::new();
         }
-        let untrained = Fitted::untrained(self.logistic, model.thetas.len());
+        let untrained = Fitted::untrained(self.task, model.thetas().len());
         let mut moments = vec![Moment {
             step: 0,
             model: untrained,
@@ -244,9 +277,9 @@ impl Job {
                 break;
             }
             let trainer = self.trainer.iterations(step);
-            let model = match self.logistic {
-                true => trainer.fit_logistic(x, y).map(Fitted::from),
-                false => trainer.fit_multi(x, y).map(Fitted::from),
+            let model = match self.task {
+                Task::Number => trainer.fit_multi(x, y).map(Fitted::from),
+                Task::YesNo => trainer.fit_logistic(x, y).map(Fitted::from),
             };
             if let Ok(model) = model {
                 moments.push(Moment { step, model });
@@ -274,17 +307,17 @@ fn moment_steps(steps: usize) -> Vec<usize> {
 mod tests {
     use super::*;
 
-    fn job(logistic: bool, test: bool) -> Job {
+    fn job(task: Task, test: bool) -> Job {
         let x: Vec<Vec<f64>> = (0..40)
             .map(|i| vec![f64::from(i), f64::from(i * i % 13)])
             .collect();
-        let y = x.iter().map(|row| match logistic {
-            true => f64::from(row[0] + 3.0 * row[1] > 35.0),
-            false => 5.0 + 2.0 * row[0] - row[1] + row[0].sin(),
+        let y = x.iter().map(|row| match task {
+            Task::YesNo => f64::from(row[0] + 3.0 * row[1] > 35.0),
+            Task::Number => 5.0 + 2.0 * row[0] - row[1] + row[0].sin(),
         });
         Job {
             trainer: Trainer::new(),
-            logistic,
+            task,
             y: y.collect(),
             x,
             test,
@@ -294,11 +327,12 @@ mod tests {
 
     #[test]
     fn the_moments_go_from_untrained_to_the_model() {
-        for logistic in [false, true] {
+        for task in [Task::Number, Task::YesNo] {
             for test in [false, true] {
-                let result = job(logistic, test).run().unwrap();
+                let result = job(task, test).run().unwrap();
                 let moments = &result.moments;
-                assert_eq!(moments[0].model, Fitted::untrained(logistic, 2));
+                assert_eq!(moments[0].model, Fitted::untrained(task, 2));
+                assert_eq!(result.model.task(), task);
                 assert_eq!(moments.last().unwrap().model, result.model);
                 assert!(moments.len() > 10 && moments.is_sorted_by(|a, b| a.step < b.step));
                 assert_eq!(result.losses.test.is_empty(), !test);
@@ -312,7 +346,7 @@ mod tests {
 
     #[test]
     fn the_moments_are_only_made_for_the_animation() {
-        let mut job = job(false, false);
+        let mut job = job(Task::Number, false);
         job.animate = false;
         assert!(job.run().unwrap().moments.is_empty());
         assert!(moment_steps(0).is_empty() && moment_steps(1).is_empty());
@@ -323,7 +357,7 @@ mod tests {
     #[test]
     fn the_training_data_has_both_answers() {
         // With only one yes, it must not be in the test.
-        let mut job = job(true, true);
+        let mut job = job(Task::YesNo, true);
         for rare in 0..40 {
             job.y = (0..40).map(|i| f64::from(i == rare)).collect();
             let split = job.split().unwrap();
@@ -333,14 +367,16 @@ mod tests {
 
     #[test]
     fn a_model_between_two_others() {
-        let start = Fitted::untrained(false, 2);
-        let end = Fitted {
-            logistic: false,
+        let start = Fitted::untrained(Task::Number, 2);
+        let end = Fitted::Linear(MultiModel {
             theta0: 4.0,
             thetas: vec![2.0, -8.0],
-        };
+        });
         let half = start.towards(&end, 0.5);
-        assert_eq!((half.theta0, half.thetas), (2.0, vec![1.0, -4.0]));
+        assert_eq!((half.theta0(), half.thetas()), (2.0, &[1.0, -4.0][..]));
         assert_eq!(start.towards(&end, 1.0), end);
+        // The animation of a loaded model starts from an untrained model of its kind.
+        let yes_no = Fitted::untrained(Task::YesNo, 2).towards(&end, 0.5);
+        assert_eq!(yes_no.task(), Task::Number);
     }
 }

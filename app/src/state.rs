@@ -3,7 +3,7 @@
 
 use crate::fitted::{Fitted, Job, Moment, Outcome};
 use crate::folder::Folder;
-use crate::kind::ModelKind;
+use crate::kind::{ModelKind, Task};
 use crate::settings::Settings;
 use crate::table::Table;
 use ml_regression::{ConfusionMatrix, Error, Loss, Losses, Plot, Split, Trainer};
@@ -153,8 +153,8 @@ pub struct State {
     pub answer_index: usize,
     pub yes_index: usize,
 
-    /// Whether the data in use is for yes and no.
-    pub logistic: bool,
+    /// What the data in use is for.
+    pub task: Task,
     /// The words for no and yes, in this order.
     pub words: [String; 2],
     /// The names of the inputs.
@@ -226,7 +226,7 @@ impl State {
             y_index: 1,
             answer_index: 0,
             yes_index: 1,
-            logistic: false,
+            task: Task::Number,
             words: [String::new(), String::new()],
             x_columns: Vec::new(),
             y_column: String::new(),
@@ -455,8 +455,8 @@ impl State {
         let x: Vec<Vec<f64>> = (0..self.table.len())
             .map(|row| chosen.iter().map(|&i| columns[i].values[row]).collect())
             .collect();
-        let logistic = self.kind == ModelKind::Logistic;
-        let (y, y_name) = if logistic {
+        let task = self.kind.task();
+        let (y, y_name) = if task == Task::YesNo {
             let answers = &self.table.answers[self.answer_index];
             let is_yes = |&second: &bool| f64::from(usize::from(second) == self.yes_index);
             let words = [1 - self.yes_index, self.yes_index].map(|i| answers.words[i].clone());
@@ -480,11 +480,11 @@ impl State {
             .iter()
             .map(|&i| name(&columns[i].name, "X"))
             .collect();
-        if x != self.x || y != self.y || logistic != self.logistic {
+        if x != self.x || y != self.y || task != self.task {
             self.inputs = vec![String::new(); chosen.len()];
             self.x = x;
             self.y = y;
-            self.logistic = logistic;
+            self.task = task;
             self.data_version += 1;
             self.tab = Tab::Model;
             self.forget_model();
@@ -520,12 +520,12 @@ impl State {
         let mut trainer = Trainer::new()
             .iterations(self.iterations)
             .regularization(self.regularization);
-        if !(self.logistic && self.automatic_rate) {
+        if !(self.yes_no() && self.automatic_rate) {
             trainer = trainer.learning_rate(self.learning_rate);
         }
         let job = Job {
             trainer,
-            logistic: self.logistic,
+            task: self.task,
             x: self.x.clone(),
             y: self.y.clone(),
             test: self.test && self.can_test(),
@@ -659,7 +659,7 @@ impl State {
             return None;
         };
         // Always giving the most common answer is not better than a guess.
-        let guess = if self.logistic {
+        let guess = if self.yes_no() {
             let yes = split.train_y.iter().sum::<f64>() / split.train_y.len() as f64;
             yes.max(1.0 - yes)
         } else {
@@ -696,7 +696,7 @@ impl State {
             return Some((last, model.clone()));
         }
         if self.moments.len() < 2 {
-            let start = Fitted::untrained(model.logistic, model.thetas.len());
+            let start = Fitted::untrained(model.task(), model.thetas().len());
             return Some((None, start.towards(model, f64::from(time))));
         }
         // The first steps change the most, so they get more time.
@@ -714,15 +714,23 @@ impl State {
 
     /// The line or the curve of a model, if it has one input.
     pub fn curve(&self, model: &Fitted) -> Option<Vec<[f64; 2]>> {
-        if model.thetas.len() != 1 {
+        if model.thetas().len() != 1 {
             return None;
         }
         let (min, max) = limits(&self.first_input())?;
-        let pieces = if model.logistic { CURVE_PIECES } else { 1 };
+        let pieces = match model.task() {
+            Task::Number => 1,
+            Task::YesNo => CURVE_PIECES,
+        };
         let x = (0..=pieces).map(|i| min + (max - min) * f64::from(i) / f64::from(pieces));
         let rows: Vec<Vec<f64>> = x.map(|x| vec![x]).collect();
         let points = rows.iter().zip(model.values(rows.iter())?);
         Some(points.map(|(row, y)| [row[0], y]).collect())
+    }
+
+    /// Whether the data in use is for yes and no.
+    pub fn yes_no(&self) -> bool {
+        self.task == Task::YesNo
     }
 
     pub fn has_several_inputs(&self) -> bool {
@@ -799,11 +807,11 @@ impl State {
     }
 
     pub fn load_model(&mut self, path: &Path) {
-        match Fitted::load(path, self.logistic) {
-            Ok(model) if model.thetas.len() != self.x_columns.len() => self.error(format!(
+        match Fitted::load(path, self.task) {
+            Ok(model) if model.thetas().len() != self.x_columns.len() => self.error(format!(
                 "Cannot use {}: the number of inputs is {}, but you chose {}",
                 path.display(),
-                model.thetas.len(),
+                model.thetas().len(),
                 self.x_columns.len()
             )),
             Ok(model) => {
@@ -840,7 +848,7 @@ impl State {
         Some(match self.tab {
             Tab::Loss => {
                 let losses = self.losses.as_ref()?;
-                let name = match self.logistic {
+                let name = match self.yes_no() {
                     true => "Log loss",
                     false => "Mean squared error",
                 };
@@ -856,30 +864,30 @@ impl State {
                     .title(format!("What counts for {y}"))
                     .effects_to_svg(&names, &effects)
             }
-            Tab::Model if self.logistic && self.has_several_inputs() => {
+            Tab::Model if self.yes_no() && self.has_several_inputs() => {
                 let part = self.parts().pop()?;
                 let matrix = self.answers(model?)?;
                 Ok(answers_svg(&matrix, &self.words, part.name))
             }
-            Tab::Model if self.logistic => Plot::new()
+            Tab::Model if self.yes_no() => Plot::new()
                 .title(format!("{y} by {x}"))
                 .x_label(x)
                 .y_label(format!("Probability of {}", self.words[1]))
-                .logistic_to_svg(&self.x, &self.y, model.map(Fitted::logistic).as_ref()),
+                .logistic_to_svg(&self.x, &self.y, model.and_then(Fitted::as_logistic)),
             Tab::Model if self.has_several_inputs() => {
                 let plot = Plot::new()
                     .title(format!("Estimated and real {y}"))
                     .x_label(format!("Real {y}"))
                     .y_label(format!("Estimated {y}"));
                 match &self.split {
-                    Some(split) => plot.multi_test_to_svg(split, &model?.linear()),
-                    None => plot.multi_to_svg(&self.x, &self.y, &model?.linear()),
+                    Some(split) => plot.multi_test_to_svg(split, model?.as_linear()?),
+                    None => plot.multi_to_svg(&self.x, &self.y, model?.as_linear()?),
                 }
             }
             Tab::Model => {
                 let line = model.map(|model| ml_regression::Model {
-                    theta0: model.theta0,
-                    theta1: model.thetas[0],
+                    theta0: model.theta0(),
+                    theta1: model.thetas()[0],
                 });
                 Plot::new()
                     .title(format!("{y} by {x}"))
@@ -1010,11 +1018,10 @@ mod tests {
 
     /// A model for numbers.
     fn model(theta0: f64, thetas: &[f64]) -> Option<Fitted> {
-        Some(Fitted {
-            logistic: false,
+        Some(Fitted::Linear(ml_regression::MultiModel {
             theta0,
             thetas: thetas.to_vec(),
-        })
+        }))
     }
 
     fn line(state: &State) -> Option<Vec<[f64; 2]>> {
@@ -1123,7 +1130,7 @@ mod tests {
         let mut state = with_data(LINE);
         train(&mut state);
         let model = state.model.clone().unwrap();
-        assert!((model.theta0 - 1.0).abs() < 1e-9 && (model.thetas[0] - 2.0).abs() < 1e-9);
+        assert!((model.theta0() - 1.0).abs() < 1e-9 && (model.thetas()[0] - 2.0).abs() < 1e-9);
         state.reset();
         assert!(state.model.is_none());
     }
@@ -1367,7 +1374,7 @@ mod tests {
     #[test]
     fn answers_yes_or_no_from_text() {
         let mut state = shop(2);
-        assert!(state.logistic && state.words == ["no", "Yes"]);
+        assert!(state.yes_no() && state.words == ["no", "Yes"]);
         assert_eq!(state.y, [0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]);
         assert_eq!(state.x_columns, ["visits", "minutes"]);
         train(&mut state);
@@ -1399,7 +1406,7 @@ mod tests {
         train(&mut state);
         state.kind = ModelKind::MultipleLinear;
         state.use_columns();
-        assert!(state.model.is_none() && !state.logistic);
+        assert!(state.model.is_none() && !state.yes_no());
     }
 
     #[test]
@@ -1473,7 +1480,7 @@ mod tests {
         assert_eq!(state.model_at(0.5), None);
         train(&mut state);
         let (step, model) = state.model_at(0.0).unwrap();
-        assert_eq!((step, model), (Some(0), Fitted::untrained(true, 1)));
+        assert_eq!((step, model), (Some(0), Fitted::untrained(Task::YesNo, 1)));
         let (step, model) = state.model_at(1.0).unwrap();
         assert_eq!(Some(model.clone()), state.model);
         assert_eq!(step, state.losses.as_ref().map(|l| l.train.len() - 1));

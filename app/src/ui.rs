@@ -201,10 +201,10 @@ impl App {
         Grid::new("training").num_columns(2).show(ui, |ui| {
             ui.label("Learning rate");
             ui.horizontal(|ui| {
-                if state.logistic {
+                if state.yes_no() {
                     ui.checkbox(&mut state.automatic_rate, "Automatic");
                 }
-                if !(state.logistic && state.automatic_rate) {
+                if !(state.yes_no() && state.automatic_rate) {
                     ui.add(
                         DragValue::new(&mut state.learning_rate)
                             .speed(0.01)
@@ -259,13 +259,13 @@ impl App {
     fn result(&mut self, ui: &mut Ui) {
         let summary = self.state.summary();
         let state = &self.state;
-        let score = if state.logistic {
+        let score = if state.yes_no() {
             "Accuracy"
         } else {
             "R² score"
         };
         let scores = &summary.scores;
-        let logistic = state.logistic;
+        let logistic = state.yes_no();
         let optional = |value: Option<f64>| value.map_or("-".to_string(), number);
         let percent = |value: Option<f64>| match value {
             Some(value) if logistic => format!("{:.1}%", value * 100.0),
@@ -302,12 +302,12 @@ impl App {
         let state = &self.state;
         Grid::new("thetas").num_columns(2).show(ui, |ui| {
             // Before training, all thetas are 0.
-            let theta0 = state.model.as_ref().map_or(0.0, |model| model.theta0);
+            let theta0 = state.model.as_ref().map_or(0.0, |model| model.theta0());
             ui.label("theta0");
             ui.monospace(number(theta0));
             ui.end_row();
             for (i, column) in state.x_columns.iter().enumerate() {
-                let theta = state.model.as_ref().map_or(0.0, |model| model.thetas[i]);
+                let theta = state.model.as_ref().map_or(0.0, |model| model.thetas()[i]);
                 ui.label(format!("theta{} ({})", i + 1, short(column)));
                 ui.monospace(number(theta));
                 ui.end_row();
@@ -409,18 +409,18 @@ impl App {
             ui.colored_label(ui.visuals().error_fg_color, text);
         } else if state.inputs.iter().any(is_empty) {
             ui.label("Type a value in each field");
-        } else if state.logistic && state.model.is_none() {
+        } else if state.yes_no() && state.model.is_none() {
             ui.label("Train the model to get an answer");
         } else if let Some(y) = state.prediction() {
             let name = short(&state.y_column);
             let [no, yes] = &state.words;
-            let text = match (state.logistic, y >= 0.5) {
+            let text = match (state.yes_no(), y >= 0.5) {
                 (false, _) => format!("{name} = {}", number(y)),
                 (true, true) => format!("{name}: {}", cut(yes, 14)),
                 (true, false) => format!("{name}: {}", cut(no, 14)),
             };
             ui.label(RichText::new(text).strong().size(18.0));
-            if state.logistic {
+            if state.yes_no() {
                 ui.label(format!("Chance of {}: {}", cut(yes, 14), chance(y)));
             }
             if state.model.is_none() {
