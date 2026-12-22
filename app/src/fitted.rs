@@ -2,8 +2,8 @@
 
 use crate::kind::Task;
 use ml_regression::{
-    ConfusionMatrix, Error, LogisticModel, Loss, Losses, MultiModel, PolynomialModel, Split,
-    Trainer,
+    ConfusionMatrix, Error, Folds, LogisticModel, Loss, Losses, MultiModel, PolynomialModel,
+    Scores, Split, Trainer,
 };
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -16,6 +16,17 @@ const SEEDS: u64 = 50;
 const MOMENTS: u32 = 60;
 /// Nobody should wait for the animation, so large data has fewer moments.
 const TIME_FOR_MOMENTS: Duration = Duration::from_millis(400);
+/// How many parts a cross-validation cuts the rows into. Each part needs 2 rows.
+pub const PARTS: usize = 5;
+/// The highest degree that the search for the best degree tries. Higher ones are
+/// rarely better, and take long.
+pub const SEARCHED_DEGREES: usize = 10;
+/// How much higher than the lowest mean loss the loss of a simpler curve may be, and
+/// still be chosen: 2%.
+const ALMOST_AS_GOOD: f64 = 0.02;
+/// Losses that are this small compared to the highest one are only rounding errors,
+/// as on a perfect curve.
+const ROUNDING: f64 = 1e-9;
 
 /// A trained model: one of the models of the library. A new kind of model needs a new
 /// entry here.
@@ -353,6 +364,78 @@ impl Job {
     }
 }
 
+/// A cross-validation that is ready to start: the model is trained 5 times, each time
+/// without one of the 5 parts of the rows, and scored on that part.
+pub struct Check {
+    pub trainer: Trainer,
+    pub task: Task,
+    /// The degrees to try for a curve, from the lowest. The other models use the first
+    /// one only.
+    pub degrees: Vec<usize>,
+    /// How the errors of a number are measured. R² would fail on a part where all the
+    /// values are the same, and changes a lot on parts of 2 rows.
+    pub loss: Loss,
+    pub x: Vec<Vec<f64>>,
+    pub y: Vec<f64>,
+}
+
+impl Check {
+    /// The scores on new data of each degree that is possible. A degree that is too high
+    /// for the rows of a part ends the search.
+    pub fn run(self) -> Result<Vec<(usize, Scores)>, Error> {
+        let folds = match self.task {
+            // Each part needs both answers.
+            Task::YesNo => Folds::balanced(&self.x, &self.y, PARTS)?,
+            Task::Number | Task::Curve => Folds::new(&self.x, &self.y, PARTS)?,
+        };
+        let degrees = match self.task {
+            Task::Curve => &self.degrees[..],
+            Task::Number | Task::YesNo => &self.degrees[..1],
+        };
+        let mut found = Vec::new();
+        for &degree in degrees {
+            match folds.scores(|data| self.score(data, degree)) {
+                Ok(scores) => found.push((degree, scores)),
+                Err(Error::InvalidDegree { .. }) if !found.is_empty() => break,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(found)
+    }
+
+    /// Trains on one part of the data, and gives the loss or the accuracy on the other.
+    fn score(&self, data: &Split<Vec<f64>>, degree: usize) -> Result<f64, Error> {
+        let (x, y) = (&data.train_x, &data.train_y);
+        let (test_x, test_y) = (&data.test_x, &data.test_y);
+        match self.task {
+            Task::Number => self
+                .trainer
+                .fit_multi(x, y)?
+                .loss(self.loss, test_x, test_y),
+            Task::Curve => self
+                .trainer
+                .fit_polynomial(&first_column(x), y, degree)?
+                .loss(self.loss, &first_column(test_x), test_y),
+            Task::YesNo => self.trainer.fit_logistic(x, y)?.accuracy(test_x, test_y),
+        }
+    }
+}
+
+/// The simplest degree whose mean loss is almost as low as the lowest one. A more
+/// complex curve that is only a little better on these rows is often worse on others.
+pub fn best_degree(losses: &[(usize, Scores)]) -> Option<usize> {
+    let means: Vec<f64> = losses
+        .iter()
+        .map(|(_, losses)| losses.mean())
+        .filter(|mean| mean.is_finite())
+        .collect();
+    let lowest = means.iter().copied().reduce(f64::min)?;
+    let highest = means.iter().copied().reduce(f64::max)?;
+    let limit = lowest * (1.0 + ALMOST_AS_GOOD) + highest * ROUNDING;
+    let good = losses.iter().find(|(_, losses)| losses.mean() <= limit);
+    good.map(|&(degree, _)| degree)
+}
+
 /// The first input of each row.
 pub fn first_column(x: &[Vec<f64>]) -> Vec<f64> {
     x.iter().map(|row| row[0]).collect()
@@ -470,5 +553,73 @@ mod tests {
         let x = [vec![10.0, 3.0]];
         assert!((model.values(x.iter()).unwrap()[0] - 5.0).abs() < 1e-6);
         assert_eq!(model.effects(&x), None);
+    }
+
+    fn check(task: Task, degrees: Vec<usize>) -> Check {
+        let job = job(task, false);
+        Check {
+            trainer: job.trainer,
+            task,
+            degrees,
+            loss: Loss::Rmse,
+            x: job.x,
+            y: job.y,
+        }
+    }
+
+    #[test]
+    fn tests_each_model_5_times() {
+        for task in [Task::Number, Task::Curve, Task::YesNo] {
+            let found = check(task, vec![2, 3]).run().unwrap();
+            // Only a curve tries several degrees.
+            let tried = if task == Task::Curve { 2 } else { 1 };
+            assert_eq!(found.len(), tried, "{task:?}");
+            let scores = &found[0].1;
+            assert_eq!(scores.values.len(), PARTS);
+            // An accuracy for yes and no, an error in the unit of y otherwise.
+            let good = match task {
+                Task::YesNo => scores.mean() > 0.8,
+                Task::Number | Task::Curve => scores.mean() < 1.0,
+            };
+            assert!(good, "{task:?}: {scores}");
+        }
+    }
+
+    #[test]
+    fn finds_the_degree_of_a_curve() {
+        let found = check(Task::Curve, (1..=SEARCHED_DEGREES).collect())
+            .run()
+            .unwrap();
+        assert_eq!(best_degree(&found), Some(2), "{found:?}");
+        assert!(found[1].1.mean() < 1e-3 && found[0].1.mean() > 0.1);
+    }
+
+    #[test]
+    fn stops_at_the_highest_possible_degree() {
+        let mut check = check(Task::Curve, (1..=SEARCHED_DEGREES).collect());
+        // 10 rows: each training part has 8 rows with 4 different values of x.
+        check.x = (0..10).map(|i| vec![f64::from(i % 5)]).collect();
+        check.y = (0..10).map(|i| f64::from(i % 5).powi(2)).collect();
+        let found = check.run().unwrap();
+        assert!(
+            !found.is_empty() && found.len() < SEARCHED_DEGREES,
+            "{found:?}"
+        );
+        assert_eq!(best_degree(&found), Some(2));
+    }
+
+    #[test]
+    fn prefers_the_simpler_degree() {
+        let scores = |mean: f64| Scores {
+            values: vec![mean; PARTS],
+        };
+        let found = [
+            (1, scores(3.0)),
+            (2, scores(1.0)),
+            (3, scores(0.99)),
+            (4, scores(f64::NAN)),
+        ];
+        assert_eq!(best_degree(&found), Some(2));
+        assert_eq!(best_degree(&[]), None);
     }
 }

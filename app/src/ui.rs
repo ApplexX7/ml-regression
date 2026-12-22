@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-const HELP: [(&str, &str); 13] = [
+const HELP: [(&str, &str); 14] = [
     (
         "What is this?",
         "This app learns from your data, then makes predictions. Linear regression predicts a \
@@ -51,6 +51,13 @@ const HELP: [(&str, &str); 13] = [
         "A model can learn your rows by heart, and then be bad on new ones. This is called \
          overfitting. Check Test on new data: the app keeps 20% of the rows, trains without them, \
          and compares both scores. Uncheck it at the end to learn from all the rows.",
+    ),
+    (
+        "Test 5 times",
+        "One test on new data can be lucky. Test 5 times cuts the rows into 5 parts, and trains \
+         5 times: each time without one part, then checks the model on it. You see the mean \
+         score, and how much it changes from part to part. This is called cross-validation. For \
+         a curve, Find the best degree does this for each degree from 1 to 10.",
     ),
     (
         "Regularization",
@@ -270,6 +277,84 @@ impl App {
                 ui.spinner();
             }
         });
+        self.tests(ui);
+    }
+
+    /// The tests with 5 parts: a score that does not depend on one lucky test.
+    fn tests(&mut self, ui: &mut Ui) {
+        let state = &mut self.state;
+        let enabled = state.can_check() && !state.is_training();
+        ui.horizontal(|ui| {
+            let test = ui
+                .add_enabled(enabled, Button::new("Test 5 times"))
+                .on_hover_text(
+                    "Cuts the rows into 5 parts, then trains 5 times: each time without one \
+                     part, and checks the model on it.",
+                )
+                .on_disabled_hover_text("This needs at least 10 rows");
+            if test.clicked() {
+                state.check(false);
+            }
+            if state.task == Task::Curve {
+                let search = ui
+                    .add_enabled(enabled, Button::new("Find the best degree"))
+                    .on_hover_text(
+                        "Tests the degrees from 1 to 10 in 5 parts each, chooses the simplest \
+                         one that is almost the best, and trains it with all the rows.",
+                    )
+                    .on_disabled_hover_text("This needs at least 10 rows");
+                if search.clicked() {
+                    state.check(true);
+                }
+            }
+        });
+        let Some(checked) = &state.checked else {
+            return;
+        };
+        let score = |scores: &ml_regression::Scores| match checked.task {
+            Task::YesNo => format!(
+                "{:.1}% ± {:.1}%",
+                scores.mean() * 100.0,
+                scores.deviation() * 100.0
+            ),
+            Task::Number | Task::Curve => {
+                format!(
+                    "{} ± {}",
+                    rounded(scores.mean()),
+                    rounded(scores.deviation())
+                )
+            }
+        };
+        let name = match checked.task {
+            Task::YesNo => "Accuracy".to_string(),
+            Task::Number | Task::Curve => checked.loss.to_string(),
+        };
+        match (&checked.scores[..], checked.best) {
+            ([(_, scores)], None) => {
+                ui.label(format!("On new data, 5 times: {name} {}", score(scores)));
+            }
+            (all, best) => {
+                ui.label(format!("{name} on new data, 5 times:"));
+                Grid::new("degrees").num_columns(2).show(ui, |ui| {
+                    for (degree, scores) in all {
+                        let text = format!("Degree {degree}");
+                        match Some(*degree) == best {
+                            true => ui.strong(format!("{text}, chosen")),
+                            false => ui.label(text),
+                        };
+                        ui.monospace(score(scores));
+                        ui.end_row();
+                    }
+                });
+            }
+        }
+        let better = match checked.task {
+            Task::YesNo => "Higher is better",
+            Task::Number | Task::Curve => "Lower is better",
+        };
+        ui.weak(format!(
+            "{better}. The ± tells how much it changes from part to part."
+        ));
     }
 
     fn result(&mut self, ui: &mut Ui) {
@@ -572,6 +657,16 @@ fn loss_meaning(loss: Loss) -> &'static str {
 }
 
 /// A column name that fits in the panel.
+/// A number with 3 significant digits, such as 0.0805 or 1.47: a score that changes
+/// from part to part has no more meaningful digits.
+fn rounded(value: f64) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return number(value);
+    }
+    let decimals = (2.0 - value.abs().log10().floor()).max(0.0) as usize;
+    format!("{value:.decimals$}")
+}
+
 fn short(name: &str) -> String {
     cut(name, 14)
 }
@@ -604,5 +699,15 @@ mod tests {
         assert_eq!(chance(0.873), "87.3%");
         assert_eq!(chance(0.0), "less than 0.1%");
         assert_eq!(chance(0.99999), "more than 99.9%");
+    }
+
+    #[test]
+    fn rounds_to_3_digits() {
+        assert_eq!(rounded(0.0805446), "0.0805");
+        assert_eq!(rounded(1.4739), "1.47");
+        assert_eq!(rounded(2.59792), "2.60");
+        assert_eq!(rounded(1234.6), "1235");
+        assert_eq!(rounded(-0.4316), "-0.432");
+        assert_eq!(rounded(0.0), "0");
     }
 }
